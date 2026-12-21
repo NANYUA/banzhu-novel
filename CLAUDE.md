@@ -90,14 +90,14 @@ Xcode 16.4 + macos-15 runner 下，宏插件报 `produced malformed response`，
 │   └── 站点解析规范.md
 ├── App/
 │   ├── Resources/Info.plist
-│   └── Sources/                     # SwiftUI 视图层（23 文件）
+│   └── Sources/                     # SwiftUI 视图层（24 文件）
 │       ├── AppMain.swift            # @main 入口
 │       ├── RootView.swift           # 三 tab 根视图 + 全局覆盖层
 │       ├── BookshelfView*.swift     # 书架（+GroupBar 分组条）
 │       ├── BookDetailView*.swift    # 详情页（+DownloadRefresh）
 │       ├── ChapterListView.swift    # 目录页 + 章节下载选择
 │       ├── Reader*.swift            # 阅读器：View / PageGesture / PageTurn /
-│       │                            #   SlideTracking / PageTextView / Appearance /
+│       │                            #   page curl / SlideTracking / PageTextView / Appearance /
 │       │                            #   SettingsView / SearchView
 │       ├── SearchView.swift         # 搜索
 │       ├── ExploreView.swift        # 发现/分类

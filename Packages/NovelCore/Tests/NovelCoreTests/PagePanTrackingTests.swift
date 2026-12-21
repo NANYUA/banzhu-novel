@@ -17,6 +17,13 @@ private let pageWidth: CGFloat = 390
 /// 夹具（`panOffset` / `turnAtSettledOffset` / `legacyTurn`）刻意放在**文件级**：
 /// 它们是纯函数，放类里只会把 `type_body_length` 顶到 250 的门槛上。
 final class PagePanTrackingTests: XCTestCase {
+    func test翻页动画目标偏移() {
+        let geometry = PagePanGeometry(availableWidth: pageWidth, pageIndex: 1, pageCount: 3)
+        XCTAssertEqual(PagePanTracking.targetOffset(for: .next, geometry: geometry), -pageWidth)
+        XCTAssertEqual(PagePanTracking.targetOffset(for: .previous, geometry: geometry), pageWidth)
+        XCTAssertEqual(PagePanTracking.targetOffset(for: .none, geometry: geometry), 0)
+    }
+
     // MARK: - 单页约束
 
     /// 一次最多一页：非边界方向拖多远，跟手位移都夹在一页宽内。
@@ -238,6 +245,33 @@ final class PagePanTrackingTests: XCTestCase {
         XCTAssertFalse(offset.isNaN)
         XCTAssertEqual(turnAtSettledOffset(0, width: 0, index: 5, count: 10), .none)
         XCTAssertFalse(PagePanTracking.crossesScreenMidline(offset: 100, availableWidth: 0))
+    }
+}
+
+extension PagePanTrackingTests {
+    func test首末页动画目标保持原位() {
+        let first = PagePanGeometry(availableWidth: pageWidth, pageIndex: 0, pageCount: 3)
+        let last = PagePanGeometry(availableWidth: pageWidth, pageIndex: 2, pageCount: 3)
+        let single = PagePanGeometry(availableWidth: pageWidth, pageIndex: 0, pageCount: 1)
+        XCTAssertEqual(PagePanTracking.targetOffset(for: .previous, geometry: first), 0)
+        XCTAssertEqual(PagePanTracking.targetOffset(for: .next, geometry: last), 0)
+        XCTAssertEqual(PagePanTracking.targetOffset(for: .previous, geometry: single), 0)
+        XCTAssertEqual(PagePanTracking.targetOffset(for: .next, geometry: single), 0)
+    }
+
+    func test无效容器和空分页不产生动画位移() {
+        let geometries = [
+            PagePanGeometry(availableWidth: 0, pageIndex: 1, pageCount: 3),
+            PagePanGeometry(availableWidth: -pageWidth, pageIndex: 1, pageCount: 3),
+            PagePanGeometry(availableWidth: .infinity, pageIndex: 1, pageCount: 3),
+            PagePanGeometry(availableWidth: .nan, pageIndex: 1, pageCount: 3),
+            PagePanGeometry(availableWidth: pageWidth, pageIndex: -1, pageCount: 0),
+            PagePanGeometry(availableWidth: pageWidth, pageIndex: 3, pageCount: 3),
+        ]
+        for geometry in geometries {
+            XCTAssertEqual(PagePanTracking.targetOffset(for: .next, geometry: geometry), 0)
+            XCTAssertEqual(PagePanTracking.targetOffset(for: .previous, geometry: geometry), 0)
+        }
     }
 }
 

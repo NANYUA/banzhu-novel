@@ -4,13 +4,9 @@ import NovelPagination
 import SwiftUI
 import UIKit
 
-/// 阅读页 —— 显示一章正文，支持滑动 / 点击 / 滚动三种翻页方式。
-///
-/// ## 渲染方案（docs/04 路线 C 的「单 UITextView」变体）
-/// 分页模式用单个 `UITextView` 显示当前页；滚动模式用同一个
-/// `UITextView` 显示整章并监听滚动位置。
-/// 平移翻页（`pageTurnMode == .slide`，U9-4）改为铺「当前页 + 相邻页」一起平移，
-/// 手势与全景图都在 `ReaderView+PageGesture.swift`。
+/// 阅读页，支持滑动、点击和滚动。
+/// 覆盖动画由 SwiftUI 跟手渲染当前页和相邻页，仿真由 UIPageViewController 承载。
+/// 正文均复用 PageTextView，滚动模式展示整章并监听字符位置。
 ///
 /// ## 数据流
 /// `currentOffset`（字符偏移，不是页码）→ reducer 反查所在页 → View 取
@@ -30,15 +26,12 @@ struct ReaderView: View {
     @State private var isShowingDirectory = false
     @State private var isShowingSearch = false
     @State private var isChromeVisible = false
-    // 下面四个是滑动 / 平移的跟手状态。**刻意不加 `private`**：Swift 的 `private` 是本文件级的，
-    // 而手势已搬到 `ReaderView+PageGesture.swift`，加 `private` 那边就取不到
-    // （与 `ReaderView+PageTurn.swift` 放开 `reduceMotion` 同一处理）。
+    // 扩展文件共享翻页状态。动画结束后才向 reducer 提交阅读位置变化。
     @State var slideOffset: CGFloat = 0
     @State var slideIsHorizontal: Bool?
-    /// 本次手势的抓取基线（第一次 `onChanged` 采一次，抬手即复位）。
-    @State var slideBaseline: CGFloat?
-    /// 页面**此刻真实显示**的偏移（由探针每帧回报的呈现值，方案 A 的基线来源）。
-    @State var slidePresentation = SlidePresentation()
+    @State var slideDirection: PagePanTurn = .none
+    @State var isPageSettling = false
+    @State var pageTurnGeneration = 0
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -119,6 +112,7 @@ struct ReaderView: View {
                 // 两者都会改变 `contentSize`，所以统一派生值触发即可，不必挂两个 onChange。
                 // 藏掉状态栏（U9-3b）同样会改 `contentSize`，也走这条路径重新分页。
                 .onChange(of: contentSize) { _, newSize in
+                    resetPageTurn()
                     viewStore.send(.containerSizeChanged(newSize))
                 }
             }
@@ -205,25 +199,47 @@ private extension ReaderView {
         }
     }
 
+    @ViewBuilder
     private func pageContent(
         _ viewStore: ViewStore<ReaderFeature.State, ReaderFeature.Action>,
         availableWidth: CGFloat
     ) -> some View {
         let configuration = viewStore.config
-        // 平移翻页（U9-4）：全景图铺「当前页 + 相邻页」一起平移。
-        // 「什么时候算平移翻页」的判据只有一处 —— `usesPanTurning`。
-        let usesPan = usesPanTurning(viewStore)
+        if usesCurlTurning(viewStore) {
+            ReaderCurlView(
+                chapterPath: viewStore.chapterPath,
+                text: viewStore.displayText,
+                pages: viewStore.pages,
+                pageIndex: viewStore.currentPageIndex,
+                configuration: configuration,
+                onTurn: { turn in
+                    commitPageTurn(turn, viewStore: viewStore)
+                },
+                onCenterTap: { setChromeVisible(!isChromeVisible) }
+            )
+            .clipped()
+        } else {
+            standardPageContent(viewStore, availableWidth: availableWidth)
+        }
+    }
+
+    private func standardPageContent(
+        _ viewStore: ViewStore<ReaderFeature.State, ReaderFeature.Action>,
+        availableWidth: CGFloat
+    ) -> some View {
+        let configuration = viewStore.config
+        let usesCover = usesCoverTurning(viewStore)
         let page = ZStack {
-            if usesPan {
-                panPages(viewStore, availableWidth: availableWidth)
+            if usesCover {
+                coverPages(viewStore, availableWidth: availableWidth)
             } else {
                 singlePage(viewStore, configuration: configuration)
             }
         }
+        .clipped()
         .contentShape(Rectangle())
-        // 平移翻页本身就是转场，不再叠一层换页动画（叠了就是两个动画互相打架）。
         .animation(
-            usesPan || configuration.pageTurnMode == .scroll
+            usesCover || configuration.pageTurnMode == .scroll
                 ? nil
                 : pageAnimation(for: configuration.pageTurnAnimation),
             value: viewStore.currentPageIndex
@@ -237,6 +253,11 @@ private extension ReaderView {
                 setChromeVisible(!isChromeVisible)
             }
         )
+        .onChange(of: viewStore.chapterPath) { _, _ in resetPageTurn() }
+        .onChange(of: viewStore.displayText) { _, _ in resetPageTurn() }
+        .onChange(of: configuration) { _, _ in resetPageTurn() }
+        .onChange(of: reduceMotion) { _, _ in resetPageTurn() }
+        .onDisappear { resetPageTurn() }
     }
 
     /// 单页渲染：点击 / 滚动方式用，平移不可用（Reduce Motion、未分页）时也用它兜底。
@@ -480,7 +501,7 @@ private extension ReaderView {
         _ viewStore: ViewStore<ReaderFeature.State, ReaderFeature.Action>
     ) -> String {
         guard viewStore.config.pageTurnMode != .scroll else { return "scroll" }
-        return "page-\(viewStore.currentPageIndex)"
+        return "\(viewStore.chapterPath)-page-\(viewStore.currentPageIndex)"
     }
 
     // MARK: - 分页定位

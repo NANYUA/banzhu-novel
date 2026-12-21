@@ -52,6 +52,22 @@ public struct PagePanGeometry: Equatable, Sendable {
 /// ⚠️ 只依赖 `CGFloat`（CoreGraphics），不 import SwiftUI / UIKit ——
 /// `scripts/check-architecture.sh` 规则 1 禁止 `Packages/` 引用 UI 框架。
 public enum PagePanTracking {
+    /// 翻页完成时的目标位移。无相邻页或容器无效时回到原位。
+    public static func targetOffset(for turn: PagePanTurn, geometry: PagePanGeometry) -> CGFloat {
+        guard geometry.availableWidth > 0, geometry.availableWidth.isFinite,
+              geometry.pageIndex >= 0,
+              geometry.pageIndex < geometry.pageCount
+        else { return 0 }
+        switch turn {
+        case .next:
+            return geometry.pageIndex + 1 < geometry.pageCount ? -geometry.availableWidth : 0
+        case .previous:
+            return geometry.pageIndex > 0 ? geometry.availableWidth : 0
+        case .none:
+            return 0
+        }
+    }
+
     /// 本次手势跟手后，全景图应当显示的横向偏移（一次最多一页）。
     ///
     /// - Parameters:

@@ -184,6 +184,7 @@ struct ReaderSettingsView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .disabled(configuration.pageTurnMode == .scroll)
 
             Toggle("首行缩进", isOn: firstLineIndentBinding)
 
