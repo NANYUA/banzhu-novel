@@ -150,6 +150,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.run_package
     runs-on: macos-15
     timeout-minutes: 30
+    permissions:
+      contents: write
 
     steps:
       - name: 检出代码
@@ -186,7 +188,7 @@ jobs:
             done
           fi
 
-      - name: 制作 IPA / App
+      - name: 制作 IPA 和哈希文件
         run: |
           set -euo pipefail
           APP_PATH="$(find "$RUNNER_TEMP/BanzhuNovelDerivedData/Build/Products/Release-iphoneos" \
@@ -201,17 +203,23 @@ jobs:
             zip -qry "${APP_NAME}-unsigned.ipa" Payload
           )
           rm -rf artifacts/Payload
-
-          ditto -c -k --sequesterRsrc --keepParent \
-            "$APP_PATH" \
-            "artifacts/${APP_NAME}-unsigned.app.zip"
-          shasum -a 256 artifacts/* > artifacts/SHA256SUMS.txt
+          shasum -a 256 artifacts/*.ipa > artifacts/SHA256SUMS.txt
           ls -lh artifacts
 
-      - name: 上传未签名构建产物
-        uses: actions/upload-artifact@v4
-        with:
-          name: BanzhuNovel-unsigned-${{ github.sha }}
-          path: artifacts/
-          if-no-files-found: error
-          retention-days: 14
+      - name: 发布独立未签名文件
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          TAG="unsigned-${SHORT_SHA}-${GITHUB_RUN_NUMBER}"
+          IPA="$(find artifacts -maxdepth 1 -name '*-unsigned.ipa' -print -quit)"
+          HASHES="artifacts/SHA256SUMS.txt"
+          test -f "$IPA"
+          test -f "$HASHES"
+          gh release create "$TAG" "$IPA" "$HASHES" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "BanzhuNovel unsigned ${SHORT_SHA} #${GITHUB_RUN_NUMBER}" \
+            --notes "未签名构建，仅供测试。" \
+            --prerelease

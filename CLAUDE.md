@@ -1,16 +1,28 @@
 # Novel Reader · Project Guide
 
-> ⚠️ **维护规则（重要）**：本文件是 harness **自动加载**的项目约定，必须与代码同步。
+项目级强制执行规则见根目录 AGENTS.md。产品决定、架构选择和解析要求分别见 docs/产品需求.md、docs/架构决策.md 和 docs/站点解析规范.md。工程与测试约定汇总在 docs/项目规范.md。
+
+> ⚠️ **维护规则（重要）**：本文件是 harness **自动加载**的项目概览，必须与代码同步。项目执行规则见根目录 AGENTS.md。
 > 凡改动**目录结构 / 文件增删 / 构建命令 / 数据契约**，**必须在同一个改动里更新本文件**，不要留到下次。
-> 本文件只写**模块级**结构，**不逐文件罗列**（会漂移）；文件级索引（每个文件的行数与主类型行号）、行数红线、测试映射见本地工作区文档 `PROJECT_MAP.md`（该文件不在本仓库内）。
+> 本文件只写**模块级**结构，**不逐文件罗列**（会漂移）。产品决定、架构选择和解析约定分别维护在 docs/产品需求.md、docs/架构决策.md 和 docs/站点解析规范.md。
 
 ## Status
+
+本文件是当前实现概览。项目强制执行规范见根目录 AGENTS.md。需求和实现差异见 docs/产品需求.md，技术选择见 docs/架构决策.md，解析约定见 docs/站点解析规范.md。
 
 业务开发阶段。书架、目录、阅读、搜索、发现、下载队列、书架分组、批量操作、
 站点设置、阅读设置持久化均已落地；章节级 LRU 缓存淘汰规则与执行器已实现。
 
 缓存闭环已接通：阅读成功后写入 `lastReadAt`；阅读时自动缓存后续章节，
 缓存后触发 LRU 淘汰。
+
+## 文档入口
+
+- 根目录 AGENTS.md 是项目执行规范。
+- docs/项目规范.md 汇总工程、测试和文档维护约定。
+- docs/产品需求.md 区分已确认需求和当前实现状态。
+- docs/架构决策.md 记录技术选择及重新评估条件。
+- docs/站点解析规范.md 记录解析行为和已知实现差异。
 
 ## 技术栈
 
@@ -26,11 +38,13 @@
 
 ## 架构
 
-依赖方向**单向不可逆**：
+包依赖方向保持单向无环。App target 直接依赖 NovelCore、NovelEngine 和 NovelPagination；
+NovelCore 依赖 NovelEngine，NovelPagination 依赖 NovelCore。
 
 ```
+App → NovelEngine
 App → NovelCore → NovelEngine
- └──→ NovelPagination        # 仅 App 直接使用（真实排版度量）
+App → NovelPagination → NovelCore
 ```
 
 - `NovelEngine`：纯逻辑层（网络 / 解析 / 解码），零 UI 依赖
@@ -68,6 +82,12 @@ Xcode 16.4 + macos-15 runner 下，宏插件报 `produced malformed response`，
 ## 目录结构（模块级，文件数随代码变化请同步更新）
 
 ```
+├── AGENTS.md                       # 项目级执行规范
+├── docs/                           # 项目规范、需求、架构决策和解析要求
+│   ├── 项目规范.md
+│   ├── 产品需求.md
+│   ├── 架构决策.md
+│   └── 站点解析规范.md
 ├── App/
 │   ├── Resources/Info.plist
 │   └── Sources/                     # SwiftUI 视图层（23 文件）

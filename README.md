@@ -39,10 +39,14 @@ xcodebuild \
 ## Project Structure
 
 ```
+AGENTS.md                 # Project execution rules
+docs/                     # Product, architecture, engineering, and parsing docs
 App/Sources/              # SwiftUI app entry + views
 Packages/NovelCore/       # Business logic, models, TCA features
 Packages/NovelEngine/     # Network, parsing, site-specific logic
+Packages/NovelPagination/ # UIKit/TextKit layout measurement
 scripts/                  # Architecture constraints checker
+archive/                  # Historical snapshots for reference only
 ```
 
 ## Architecture
@@ -51,7 +55,9 @@ scripts/                  # Architecture constraints checker
 - `NovelCore`: State management (TCA), persistence (SwiftData), and features.
 - `App`: SwiftUI views only. No business logic.
 
-Dependency direction: `App → NovelCore → NovelEngine` (strictly one-way).
+Package dependencies are acyclic. App directly depends on all three local packages, NovelCore depends on NovelEngine, and NovelPagination depends on NovelCore.
+
+Project rules and current requirements are documented in [AGENTS.md](AGENTS.md) and [docs/](docs/). Historical snapshots under [archive/](archive/) are for reference and do not define current requirements.
 
 ## Testing
 
@@ -78,11 +84,12 @@ Two packaging paths. Neither of them runs on push.
 
 - **Fast test build** — run the `Package Dev` workflow (`workflow_dispatch`).
   It skips verify, lint and tests, does a Release build only, and uploads an
-  unsigned IPA named `BanzhuNovel-dev-unsigned-unverified-<sha>.ipa`.
-  It is for installing and testing only — never publish it.
+  unsigned IPA named `BanzhuNovel-dev-unsigned-unverified-<sha>.ipa` plus its
+  `SHA256SUMS-dev.txt` file as separate assets on a prerelease.
+  It is for installing and testing only.
 - **Final build** — run the `CI` workflow with `run_package=true`. The package
-  job needs the verify job to pass on the same commit, then uploads the
-  unsigned IPA.
+  job needs the verify job to pass on the same commit, then publishes the
+  unsigned IPA and `SHA256SUMS.txt` as separate prerelease assets.
 
 ## License
 

@@ -1,0 +1,30 @@
+# ===== Xcode / Swift Package Manager =====
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.hmap
+*.ipa
+Payload/
+
+# Swift Package Manager 产物（Packages/*/.build 与 App/.build）
+.swift-version
+
+# macOS
+.DS_Store
+
+# ===== 临时文件 =====
+*.tmp
+*.log
+__pycache__/
+*.pyc
+
+# ===== 秘密 =====
+# 构建脚本与配置里出现的 token / PAT 绝不入库
+*.env
+.env
+secrets*.json

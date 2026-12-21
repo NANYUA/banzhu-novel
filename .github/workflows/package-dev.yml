@@ -5,10 +5,13 @@ name: Package Dev
 # 硬规则：
 #   1. 不跑 verify / 单元测试 / SwiftLint / SwiftFormat —— 唯一目的是快。
 #   2. 产物名必须带 dev + unsigned + unverified + commit sha，一眼能看出没验证过。
-#   3. 禁止发布到 Release，禁止当作正式交付，只能装机测试。
+#   3. 仅发布为 prerelease 资产，禁止当作正式交付，只能装机测试。
 #   4. 不随 push 触发：需要时手动 Run workflow（最终交付仍走 CI 的 package-unsigned）。
 on:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   package-dev:
@@ -156,10 +159,20 @@ jobs:
           shasum -a 256 artifacts/*.ipa > artifacts/SHA256SUMS-dev.txt
           ls -lh artifacts
 
-      - name: 上传未验证产物（仅供测试）
-        uses: actions/upload-artifact@v4
-        with:
-          name: BanzhuNovel-dev-unsigned-unverified-${{ github.sha }}
-          path: artifacts/
-          if-no-files-found: error
-          retention-days: 7
+      - name: 发布独立测试文件（仅供测试）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          TAG="dev-unsigned-unverified-${SHORT_SHA}-${GITHUB_RUN_NUMBER}"
+          IPA="artifacts/BanzhuNovel-dev-unsigned-unverified-${SHORT_SHA}.ipa"
+          HASHES="artifacts/SHA256SUMS-dev.txt"
+          test -f "$IPA"
+          test -f "$HASHES"
+          gh release create "$TAG" "$IPA" "$HASHES" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "BanzhuNovel dev unsigned unverified ${SHORT_SHA} #${GITHUB_RUN_NUMBER}" \
+            --notes "仅供装机测试。未签名、未验证。" \
+            --prerelease
