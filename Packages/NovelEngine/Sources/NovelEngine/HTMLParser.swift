@@ -254,16 +254,7 @@ enum HTMLParser {
             let num = Int(ns.substring(with: m.range(at: 2))) ?? 0
             let title = ns.substring(with: m.range(at: 3)).trimmingCharacters(in: .whitespacesAndNewlines)
             // 归一成相对路径
-            let path: String
-            if href.hasPrefix("http"), let u = URL(string: href) {
-                path = u.path
-            } else if href.hasPrefix("/") {
-                path = href
-            } else if let base = baseURL {
-                path = URL(string: href, relativeTo: base)?.path ?? href
-            } else {
-                path = href
-            }
+            let path = normalizedPath(href, baseURL: baseURL)
             if !seen.contains(path) {
                 seen.insert(path)
                 out.append(Chapter(number: num, name: title, path: path))
@@ -271,6 +262,63 @@ enum HTMLParser {
         }
         out.sort { $0.number < $1.number }
         return out
+    }
+
+    /// 解析目录分页链接。目标站点把下一页链接标为“下页”，链接本身可能是绝对
+    /// URL、根路径或相对当前目录页的路径。返回值保持相对 host 的路径，并保留
+    /// query，以支持 `?page=2` 这类分页形式。
+    static func nextTOCPath(in html: String, baseURL: URL?) -> String? {
+        guard let re = try? NSRegularExpression(
+            pattern: "<a\\b[^>]*href\\s*=\\s*(?:\"([^\"]+)\"|'([^']+)')[^>]*>(.*?)</a>",
+            options: [.caseInsensitive, .dotMatchesLineSeparators]
+        ) else { return nil }
+        let ns = html as NSString
+        let range = NSRange(location: 0, length: ns.length)
+        for match in re.matches(in: html, options: [], range: range) {
+            guard match.numberOfRanges > 3 else { continue }
+            let hrefRange = match.range(at: 1).location == NSNotFound ? match.range(at: 2) : match.range(at: 1)
+            guard hrefRange.location != NSNotFound else { continue }
+            let href = ns.substring(with: hrefRange)
+            let title = stripTags(ns.substring(with: match.range(at: 3)))
+            guard title.contains("下页") || title.contains("下一页") else { continue }
+            guard let url = resolvedURL(href, baseURL: baseURL),
+                  url.scheme == "http" || url.scheme == "https" else { continue }
+            var path = url.path.isEmpty ? "/" : url.path
+            if let query = url.query, !query.isEmpty {
+                path += "?\(query)"
+            }
+            return path
+        }
+        return nil
+    }
+
+    private static func normalizedPath(_ href: String, baseURL: URL?) -> String {
+        if baseURL == nil, !href.hasPrefix("http://"), !href.hasPrefix("https://"), !href.hasPrefix("/") {
+            return href
+        }
+        guard let url = resolvedURL(href, baseURL: baseURL) else { return href }
+        if href.hasPrefix("http://") || href.hasPrefix("https://") {
+            return url.path
+        }
+        if let baseURL, url.host == baseURL.host {
+            return url.path
+        }
+        return href
+    }
+
+    private static func resolvedURL(_ href: String, baseURL: URL?) -> URL? {
+        if href.hasPrefix("http://") || href.hasPrefix("https://") {
+            return URL(string: href)
+        }
+        if href.hasPrefix("/") {
+            guard let baseURL else { return URL(string: "https://example.invalid(href)") }
+            return URL(string: href, relativeTo: baseURL)?.absoluteURL
+        }
+        if let baseURL {
+            return URL(string: href, relativeTo: baseURL)?.absoluteURL
+        }
+        guard let fallbackBase = URL(string: "https://example.invalid/") else { return nil }
+        return URL(string: href, relativeTo: fallbackBase)?.absoluteURL
     }
 
     // MARK: - 快照测试接口

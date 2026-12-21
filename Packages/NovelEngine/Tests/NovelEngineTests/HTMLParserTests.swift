@@ -179,6 +179,18 @@ final class HTMLParserTests: XCTestCase {
         XCTAssertNoThrow(HTMLParser.parseChapters("<a href='bad'>x</a>", baseURL: nil))
     }
 
+    func testNextTOCPath_解析下页并保留查询参数() {
+        let html = "<a class=\"next\" href=\"index.html?page=2\">下页</a>"
+        let base = URL(string: "https://example.com/49/49034/")
+        XCTAssertEqual(HTMLParser.nextTOCPath(in: html, baseURL: base), "/49/49034/index.html?page=2")
+    }
+
+    func testNextTOCPath_没有下页返回nil() {
+        let html = "<a href=\"/next.html\">下一章</a>"
+        let base = URL(string: "https://example.com/")
+        XCTAssertNil(HTMLParser.nextTOCPath(in: html, baseURL: base))
+    }
+
     // MARK: - GBK
 
     func testGBK_中文百分号编码() {
