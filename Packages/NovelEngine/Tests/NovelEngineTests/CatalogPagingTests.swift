@@ -20,7 +20,7 @@ final class CatalogPagingTests: XCTestCase {
             """,
         ]
         let transport = FakeTransport { url in
-            guard let html = pages[url.path] else {
+            guard let html = pages[url.path(percentEncoded: true)] else {
                 throw NetworkError.nonHTTPResponse(url.absoluteString)
             }
             return html
@@ -38,7 +38,7 @@ final class CatalogPagingTests: XCTestCase {
 
     func test详情目录下页自指时只请求一次() async throws {
         let transport = FakeTransport { url in
-            XCTAssertEqual(url.path, "/49/49034/")
+            XCTAssertEqual(url.absoluteString, "https://example.com/49/49034/")
             return "<a href=\"/49/49034/\">下页</a><a href=\"/49/49034/1.html\">第一章</a>"
         }
         let engine = NovelEngine(network: transport)
@@ -49,5 +49,25 @@ final class CatalogPagingTests: XCTestCase {
         XCTAssertEqual(chapters.count, 1)
         let paths = await transport.requestedPaths()
         XCTAssertEqual(paths, ["/49/49034/"])
+    }
+
+    func test查询参数翻页保留目录斜杠并停止自指() async throws {
+        let transport = FakeTransport { url in
+            switch url.absoluteString {
+            case "https://example.com/sample/":
+                return "<a href=\"?page=2\">下页</a><a href=\"/sample/1.html\">第一章</a>"
+            case "https://example.com/sample/?page=2":
+                return "<a href=\"?page=2\">下页</a><a href=\"/sample/2.html\">第二章</a>"
+            default:
+                throw NetworkError.nonHTTPResponse(url.absoluteString)
+            }
+        }
+        let engine = NovelEngine(network: transport)
+        await engine.configureRouting(SiteRoutingConfiguration(host: "https://example.com"))
+
+        let chapters = try await engine.chapters(bookPath: "/sample/")
+        let paths = await transport.requestedPaths()
+        XCTAssertEqual(chapters.map(\.number), [1, 2])
+        XCTAssertEqual(paths, ["/sample/", "/sample/"])
     }
 }

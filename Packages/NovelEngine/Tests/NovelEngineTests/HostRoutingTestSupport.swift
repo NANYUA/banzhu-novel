@@ -26,7 +26,7 @@ actor FakeTransport: NetworkTransport {
 
     /// 请求过的路径（按发出顺序）——正文分段的拼接顺序靠它断言。
     func requestedPaths() -> [String] {
-        urls.map(\.path)
+        urls.map { $0.path(percentEncoded: true) }
     }
 }
 

@@ -8,8 +8,10 @@
 | CI-002 | 在仓库根运行 SwiftFormat 和 SwiftLint strict，历史快照触发格式差异和 136 条 Lint 违规。 | 根配置未区分仅供追溯的归档与当前工程，检查还加载了归档内的旧配置。 | 已排除指定历史快照，本地复查归档命中数为零 |
 | CI-003 | 按 Git 中的 LF 内容检查，CatalogPagingTests.swift 的字典末项缺尾逗号。Windows 检查只覆盖 98 个文件。 | 测试格式未对齐，且本地 Lint 脚本未包含 NovelEngine 的包清单与测试。 | 已补齐，本地 LF 检查 110 个文件通过 SwiftFormat 和完整 SwiftLint strict |
 | CI-004 | CI #380 和 #381 执行 SwiftFormat 时，110 个文件中有 8 个被改写并触发格式检查失败。 | Homebrew 自动升级至 0.64.8，与项目约定的 0.63.0 不一致。Intel 运行器从源码安装工具耗时超过 11 分钟。 | 已固定工具版本并校验下载包，#382 和 #383 均已通过格式和静态检查 |
-| CI-005 | CI #382 和 #383 编译 ExplorePagePicker.swift 时，页码校验提示报错。 | 当前 SwiftUI SDK 没有 accessibilityLiveRegion 修饰符，无法解析 assertive。 | 改用 UIAccessibility.post 播报错误，本地格式和静态检查通过，待 CI 编译验证 |
-| CI-006 | CI #382 和 #383 编译 ExploreView.swift 时，bookRows 无法推断返回类型。 | 创建分页索引后没有显式返回 ForEach。 | 已补上 return，本地格式和静态检查通过，待 CI 编译验证 |
+| CI-005 | CI #382 和 #383 编译 ExplorePagePicker.swift 时，页码校验提示报错。 | 当前 SwiftUI SDK 没有 accessibilityLiveRegion 修饰符，无法解析 assertive。 | 改用 UIAccessibility.post 播报错误，#384 和 #385 均已通过 App 编译 |
+| CI-006 | CI #382 和 #383 编译 ExploreView.swift 时，bookRows 无法推断返回类型。 | 创建分页索引后没有显式返回 ForEach。 | 已补上 return，#384 和 #385 均已通过 App 编译 |
+| CI-007 | CI #384 和 #385 的 CatalogPagingTests 中，自指目录重复请求，分页首屏未匹配测试数据。 | URL.path 丢失目录尾斜杠，导致下一页与已访问路径不一致，测试桩也无法按原始路径匹配和记录请求。 | 解析器和测试桩均保留尾斜杠，已增加查询参数翻页与自指回归测试，待 CI 验证 |
+| CI-008 | CI #384 中 NovelEngine 测试失败时，GitHub 注解显示已通过的 NovelCore 测试。 | 错误输出步骤对没有匹配错误的成功日志也回退到最后 40 行并逐行报错。 | 按退出状态选择失败包日志，本地模拟两包成功、各包单独失败和异常退出均通过 |
 
 ## 书城分类分页
 

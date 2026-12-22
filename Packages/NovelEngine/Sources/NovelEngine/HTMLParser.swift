@@ -361,8 +361,10 @@ enum HTMLParser {
             guard title.contains("下页") || title.contains("下一页") else { continue }
             guard let url = resolvedURL(href, baseURL: baseURL),
                   url.scheme == "http" || url.scheme == "https" else { continue }
-            var path = url.path.isEmpty ? "/" : url.path
-            if let query = url.query, !query.isEmpty {
+            // URL.path 会去掉目录末尾的斜杠，使自指链接绕过已访问路径检查。
+            guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
+            var path = components.percentEncodedPath.isEmpty ? "/" : components.percentEncodedPath
+            if let query = components.percentEncodedQuery, !query.isEmpty {
                 path += "?\(query)"
             }
             return path

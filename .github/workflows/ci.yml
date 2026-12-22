@@ -104,26 +104,31 @@ jobs:
         id: test
         run: |
           set -o pipefail
-          swift test --package-path Packages/NovelCore 2>&1 | tee test-core.log
-          swift test --package-path Packages/NovelEngine 2>&1 | tee test-engine.log
+          swift test --package-path Packages/NovelCore 2>&1 | tee test-core.log || {
+            echo 'failed_log=test-core.log' >> "$GITHUB_OUTPUT"
+            exit 1
+          }
+          swift test --package-path Packages/NovelEngine 2>&1 | tee test-engine.log || {
+            echo 'failed_log=test-engine.log' >> "$GITHUB_OUTPUT"
+            exit 1
+          }
 
       - name: 输出测试错误
         if: always() && steps.test.outcome == 'failure'
+        env:
+          FAILED_LOG: ${{ steps.test.outputs.failed_log }}
         run: |
-          for log in test-core.log test-engine.log; do
-            if [ ! -f "$log" ]; then
-              continue
-            fi
-            # ⚠️ 不要放裸的 XCTAssert：编译警告的源码上下文行含 XCTAssertEqual(...)，会被误捞成假失败注解，
-            #    把真实失败挤出注解名额（GitHub 只留最后约 10 条）；真实失败行一定带 error:，去掉不影响命中。
-            matches=$(grep -E "error:|fatal error:|Test Case .* failed|failed -|XCTFailureError" "$log" || true)
-            if [ -z "$matches" ]; then
-              matches=$(tail -n 40 "$log")
-            fi
-            while IFS= read -r line; do
-              echo "::error title=XCTest::$line"
-            done <<< "$matches"
-          done
+          test -f "$FAILED_LOG" || exit 0
+          # 只标注失败包的诊断，避免源码上下文中的 XCTAssert 被误判。
+          matches=$(grep -E "error:|fatal error:|Test Case .* failed|failed -|XCTFailureError" "$FAILED_LOG" || true)
+          if [ -z "$matches" ]; then
+            tail -n 40 "$FAILED_LOG"
+            echo "::error title=XCTest::测试命令失败，请查看 $FAILED_LOG"
+            exit 0
+          fi
+          while IFS= read -r line; do
+            echo "::error title=XCTest::$line"
+          done <<< "$matches"
 
       # 注解只保留最后约 10 条，真正带"实际值 vs 期望值"的 error: 行会被截掉，
       # 所以把失败时的原始日志整体传成 artifact（公开仓库可匿名下载）。
