@@ -126,6 +126,7 @@ Xcode 16.4 + macos-15 runner 下，宏插件报 `produced malformed response`，
 │   └── NovelPagination/             # TextKit 真实度量（UIKit 白名单包，2 文件）
 ├── scripts/
 │   ├── check-architecture.sh        # 5 条架构约束
+│   ├── install-ci-tools.sh          # 完整 CI 的工具安装与 SHA-256 校验
 │   └── lint-swift.ps1               # Windows LF 镜像上的 SwiftLint 检查
 └── .github/workflows/
     ├── ci.yml                       # 五道关卡（架构 / 格式 / Lint / 编译 / 测试）
@@ -158,6 +159,10 @@ powershell -ExecutionPolicy Bypass -File scripts/lint-swift.ps1 `
 Windows 可执行架构检查、SwiftFormat 和 SwiftLint strict。完整 Lint 需要 SourceKit
 和可用的系统缓存目录。`-DisableSourceKit` 仅供缺少该依赖时做部分检查。
 SwiftFormat 和 SwiftLint 跳过只读快照 `archive/历史全量备份-20261008`。
+
+完整 CI 通过 `scripts/install-ci-tools.sh` 校验官方发布包的 SHA-256。
+验证和打包共用 XcodeGen 2.49.1，验证另用 SwiftFormat 0.63.0 和 SwiftLint 0.65.1。
+升级工具时同步更新脚本中的下载地址、校验值和本地检查版本。
 
 App 编译和 XCTest 由 `ci.yml` 在 `macos-15-intel` 上执行。手动运行 CI 时勾选
 `run_package`，五项检查全部成功后才生成未签名 IPA 和 SHA-256 校验文件。

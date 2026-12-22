@@ -32,11 +32,8 @@ jobs:
         run: sh scripts/check-architecture.sh
 
       # ── 环境 ──────────────────────────────────────────────────
-      - name: 安装 XcodeGen
-        run: brew install xcodegen
-
-      - name: 安装 SwiftFormat / SwiftLint
-        run: brew install swiftformat swiftlint
+      - name: 校验并安装 XcodeGen、SwiftFormat 和 SwiftLint
+        run: bash scripts/install-ci-tools.sh verify
 
       # ── 关卡 1：格式 ───────────────────────────────────────────
       - name: 格式校验（SwiftFormat）
@@ -159,7 +156,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: 安装 XcodeGen
-        run: brew install xcodegen
+        run: bash scripts/install-ci-tools.sh package
 
       - name: 生成 Xcode 工程
         run: xcodegen generate
