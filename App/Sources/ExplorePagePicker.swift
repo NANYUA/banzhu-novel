@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 书城分类页码选择器。
 ///
@@ -152,7 +153,6 @@ private extension ExplorePagePicker {
                 Text(validationMessage)
                     .font(.body)
                     .foregroundStyle(.primary)
-                    .accessibilityLiveRegion(.assertive)
             }
         }
         .padding(DesignTokens.Spacing.md)
@@ -240,14 +240,19 @@ private extension ExplorePagePicker {
         return "当前第 \(currentPage) 页，总页数未知，已发现到第 \(pageLimit) 页"
     }
 
+    func showValidationError(_ message: String) {
+        validationMessage = message
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+
     func submitInput() {
         let normalizedInput = pageInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let page = Int(normalizedInput), page > 0 else {
-            validationMessage = "请输入有效的页码。"
+            showValidationError("请输入有效的页码。")
             return
         }
         guard page <= pageLimit else {
-            validationMessage = "请输入 1 到第 \(pageLimit) 页之间的页码。"
+            showValidationError("请输入 1 到第 \(pageLimit) 页之间的页码。")
             return
         }
         validationMessage = nil

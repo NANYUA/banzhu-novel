@@ -274,7 +274,7 @@ private extension ExploreView {
             viewStore.pageBoundaries.map { ($0.startIndex, $0) },
             uniquingKeysWith: { current, _ in current }
         )
-        ForEach(viewStore.books.indices, id: \.self) { index in
+        return ForEach(viewStore.books.indices, id: \.self) { index in
             if let boundary = pageBoundary(
                 at: index,
                 boundaries: boundariesByIndex,

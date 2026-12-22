@@ -7,7 +7,9 @@
 | CI-001 | CI #378 和 #379 均等待约 15 分钟，验证任务未执行任何步骤即取消。 | GitHub 注解显示托管运行器多次未接单，macOS ARM64 容量紧张。 | 完整 CI 改用 macos-15-intel，#380 和 #381 均已获得运行器 |
 | CI-002 | 在仓库根运行 SwiftFormat 和 SwiftLint strict，历史快照触发格式差异和 136 条 Lint 违规。 | 根配置未区分仅供追溯的归档与当前工程，检查还加载了归档内的旧配置。 | 已排除指定历史快照，本地复查归档命中数为零 |
 | CI-003 | 按 Git 中的 LF 内容检查，CatalogPagingTests.swift 的字典末项缺尾逗号。Windows 检查只覆盖 98 个文件。 | 测试格式未对齐，且本地 Lint 脚本未包含 NovelEngine 的包清单与测试。 | 已补齐，本地 LF 检查 110 个文件通过 SwiftFormat 和完整 SwiftLint strict |
-| CI-004 | CI #380 和 #381 执行 SwiftFormat 时，110 个文件中有 8 个被改写并触发格式检查失败。 | Homebrew 自动升级至 0.64.8，与项目约定的 0.63.0 不一致。Intel 运行器从源码安装工具耗时超过 11 分钟。 | 已固定工具版本并校验下载包，工作流和脚本通过本地语法检查，待远端验证 |
+| CI-004 | CI #380 和 #381 执行 SwiftFormat 时，110 个文件中有 8 个被改写并触发格式检查失败。 | Homebrew 自动升级至 0.64.8，与项目约定的 0.63.0 不一致。Intel 运行器从源码安装工具耗时超过 11 分钟。 | 已固定工具版本并校验下载包，#382 和 #383 均已通过格式和静态检查 |
+| CI-005 | CI #382 和 #383 编译 ExplorePagePicker.swift 时，页码校验提示报错。 | 当前 SwiftUI SDK 没有 accessibilityLiveRegion 修饰符，无法解析 assertive。 | 改用 UIAccessibility.post 播报错误，本地格式和静态检查通过，待 CI 编译验证 |
+| CI-006 | CI #382 和 #383 编译 ExploreView.swift 时，bookRows 无法推断返回类型。 | 创建分页索引后没有显式返回 ForEach。 | 已补上 return，本地格式和静态检查通过，待 CI 编译验证 |
 
 ## 书城分类分页
 
