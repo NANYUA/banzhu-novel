@@ -415,7 +415,7 @@ private struct BookRow: View {
                 case let .success(image):
                     image
                         .resizable()
-                        .scaledToFit()
+                        .scaledToFill()
                 case .failure:
                     placeholder
                 @unknown default:

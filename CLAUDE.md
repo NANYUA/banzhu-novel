@@ -83,6 +83,7 @@ Xcode 16.4 + macos-15 runner 下，宏插件报 `produced malformed response`，
 
 ```
 ├── AGENTS.md                       # 项目级执行规范
+├── .gitattributes                  # 固定跨平台源码换行格式
 ├── docs/                           # 项目规范、需求、架构决策和解析要求
 │   ├── 项目规范.md
 │   ├── 产品需求.md
@@ -124,7 +125,8 @@ Xcode 16.4 + macos-15 runner 下，宏插件报 `produced malformed response`，
 │   │   └── Tests/
 │   └── NovelPagination/             # TextKit 真实度量（UIKit 白名单包，2 文件）
 ├── scripts/
-│   └── check-architecture.sh        # 5 条架构约束
+│   ├── check-architecture.sh        # 5 条架构约束
+│   └── lint-swift.ps1               # Windows LF 镜像上的 SwiftLint 检查
 └── .github/workflows/
     ├── ci.yml                       # 五道关卡（架构 / 格式 / Lint / 编译 / 测试）
     └── package-dev.yml              # 未签名打包
@@ -147,6 +149,11 @@ xcodebuild -project BanzhuNovel.xcodeproj -scheme BanzhuNovel \
 # 测试
 swift test --package-path Packages/NovelCore
 swift test --package-path Packages/NovelEngine
+
+# Windows 本地 SwiftLint（自动把 CRLF / CR 临时归一化为 LF）
+powershell -ExecutionPolicy Bypass -File scripts/lint-swift.ps1 `
+  -SwiftLintPath "D:\codex work\SwiftTools\bin\swiftlint.exe" `
+  -DisableSourceKit
 ```
 
 ⚠️ 本机（Windows，无 Xcode/Swift）**跑不了编译与单测**，验证只能靠 CI；

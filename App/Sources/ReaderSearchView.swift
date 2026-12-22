@@ -51,6 +51,7 @@ struct ReaderSearchView: View {
                 let normalized = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !normalized.isEmpty else {
                     results = []
+                    isLoading = false
                     return
                 }
                 isLoading = true

@@ -265,13 +265,23 @@ private struct SearchResultRow: View {
             // List 行里的 NavigationLink 会接管整行，行尾的「加入书架」会被一起吞掉。
             Button(action: onOpen) {
                 HStack(spacing: DesignTokens.Spacing.sm) {
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
-                        .fill(AppTheme.Surface.inset)
-                        .frame(width: 48, height: 64)
-                        .overlay {
-                            Image(systemName: "book.closed")
-                                .foregroundStyle(.quaternary)
+                    AsyncImage(url: URL(string: book.coverUrl)) { phase in
+                        switch phase {
+                        case let .success(image):
+                            image
+                                .resizable()
+                                .scaledToFill()
+                        default:
+                            RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
+                                .fill(AppTheme.Surface.inset)
+                                .overlay {
+                                    Image(systemName: "book.closed")
+                                        .foregroundStyle(.quaternary)
+                                }
                         }
+                    }
+                    .frame(width: 48, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
 
                     VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
                         Text(book.title)
