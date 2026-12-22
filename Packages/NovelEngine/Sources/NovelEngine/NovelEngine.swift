@@ -165,10 +165,35 @@ public actor NovelEngine {
 
     // MARK: - 目录
 
+    /// 目录页最多追踪的分页数，防止站点异常时无限请求。
+    static let maxCatalogPages = 100
+
     public func chapters(bookPath: String) async throws -> [Chapter] {
-        let html = try await fetch(path: bookPath, body: nil)
-        guard let url = config.url(bookPath) else { throw NetworkError.invalidURL(bookPath) }
-        return HTMLParser.parseChapters(html, baseURL: url)
+        guard let initialURL = config.url(bookPath) else { throw NetworkError.invalidURL(bookPath) }
+
+        var pagePath = bookPath
+        var pageURL = initialURL
+        var visitedPages = Set<String>()
+        var chapters: [Chapter] = []
+
+        while visitedPages.count < Self.maxCatalogPages, !visitedPages.contains(pagePath) {
+            visitedPages.insert(pagePath)
+            let html = try await fetch(path: pagePath, body: nil)
+            chapters.append(contentsOf: HTMLParser.parseChapters(html, baseURL: pageURL))
+
+            guard let nextPath = HTMLParser.nextTOCPath(in: html, baseURL: pageURL),
+                  !visitedPages.contains(nextPath),
+                  let nextURL = config.url(nextPath) else {
+                break
+            }
+            pagePath = nextPath
+            pageURL = nextURL
+        }
+
+        var seen = Set<String>()
+        return chapters
+            .filter { seen.insert($0.path).inserted }
+            .sorted { $0.number < $1.number }
     }
 
     // MARK: - 正文（含解码还原）
