@@ -153,7 +153,9 @@ final class ExplorePagingTests: XCTestCase {
         XCTAssertEqual(store.state.page, 1)
         XCTAssertEqual(store.state.books, pageOne)
     }
+}
 
+extension ExplorePagingTests {
     func test页码跳转请求指定页并替换当前书目() async {
         let currentBooks = ExploreTestData.fullPage(1)
         let targetBooks = [Book(path: "/book/4_1/", title: "目标页书籍")]

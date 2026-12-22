@@ -96,7 +96,9 @@ final class ExploreFailureTests: XCTestCase {
         XCTAssertEqual(store.state.books, pageOne, "重试成功后书目要回来")
         XCTAssertNil(store.state.errorMessage)
     }
+}
 
+extension ExploreFailureTests {
     // MARK: - 「加载更多」失败：局部失败（不清空已加载的书、不写整页错误）
 
     func test加载更多失败不清空书目也不写整页错误() async {
@@ -148,6 +150,8 @@ final class ExploreFailureTests: XCTestCase {
         let store = TestStore(
             initialState: ExploreFeature.State(
                 categories: [ExploreTestData.category],
+                moreErrorMessage: "加载更多失败：网络不可用。",
+                failedStep: .more,
                 selectedCategory: ExploreTestData.category,
                 books: loaded,
                 page: 3,
@@ -163,29 +167,15 @@ final class ExploreFailureTests: XCTestCase {
             }
         }
 
-        await recorder.failBookCalls(1) // 第 4 页的第一次请求失败
-
-        await store.send(.loadMore) {
-            $0.isLoadingMore = true
-            $0.requestedPage = 4
-            $0.requestGeneration = 1
-        }
-        await store.receive(.moreFailed("加载更多失败：网络不可用。", page: 4, generation: 1)) {
-            $0.moreErrorMessage = "加载更多失败：网络不可用。"
-            $0.failedStep = .more
-            $0.isLoadingMore = false
-            $0.requestedPage = nil
-        }
-        // 重试：派发时清掉局部失败并重新置加载中，**不碰** `books` / `page`。
         await store.send(.retry) {
             $0.moreErrorMessage = nil
             $0.failedStep = nil
             $0.isLoadingMore = true
             $0.requestedPage = 4
-            $0.requestGeneration = 2
+            $0.requestGeneration = 1
         }
         await store.receive(
-            .moreLoaded(ExploreTestData.result(pageFour, page: 4, totalPages: 8), generation: 2)
+            .moreLoaded(ExploreTestData.result(pageFour, page: 4, totalPages: 8), generation: 1)
         ) {
             $0.books = loaded + pageFour
             $0.pageBoundaries = [
@@ -201,7 +191,7 @@ final class ExploreFailureTests: XCTestCase {
         await store.finish()
 
         let pages = await recorder.pageNumbers()
-        XCTAssertEqual(pages, [4, 4], "重试必须重发同一页（第 4 页）；序列里出现 1 就说明被打回了第 1 页")
+        XCTAssertEqual(pages, [4], "重试必须重发同一页（第 4 页）")
         XCTAssertEqual(store.state.page, 4, "重试成功后页码要前进到第 4 页")
         XCTAssertNil(store.state.moreErrorMessage, "成功后局部错误必须清空")
         XCTAssertNil(store.state.errorMessage, "整个过程都不得出现整页失败态")
@@ -254,7 +244,7 @@ final class ExploreFailureTests: XCTestCase {
         XCTAssertEqual(store.state.books, pageOne + pageTwo)
     }
 
-    func test指定页失败后重试仍请求相同页() async {
+    func test指定页失败后保留旧书目() async {
         let oldBooks = [Book(path: "/book/old/", title: "原有书籍")]
         let targetBooks = [Book(path: "/book/target/", title: "目标书籍")]
         let recorder = ExploreCallRecorder()
@@ -288,15 +278,44 @@ final class ExploreFailureTests: XCTestCase {
             $0.isLoadingMore = false
             $0.requestedPage = nil
         }
+        await store.finish()
+
+        XCTAssertEqual(store.state.books, oldBooks)
+        XCTAssertEqual(store.state.page, 1)
+    }
+
+    func test指定页失败后重试仍请求相同页() async {
+        let oldBooks = [Book(path: "/book/old/", title: "原有书籍")]
+        let targetBooks = [Book(path: "/book/target/", title: "目标书籍")]
+        let recorder = ExploreCallRecorder()
+        let store = TestStore(
+            initialState: ExploreFeature.State(
+                categories: [ExploreTestData.category],
+                moreErrorMessage: "跳转到第 4 页失败：网络不可用。",
+                failedStep: .page(4),
+                selectedCategory: ExploreTestData.category,
+                books: oldBooks,
+                page: 1,
+                hasMore: true,
+                totalPages: 6
+            )
+        ) {
+            ExploreFeature()
+        } withDependencies: {
+            $0.exploreService.books = { category, page in
+                try await recorder.recordBooks(title: category.title, page: page)
+                return ExploreTestData.result(targetBooks, page: page, totalPages: 6)
+            }
+        }
         await store.send(.retry) {
             $0.moreErrorMessage = nil
             $0.failedStep = nil
             $0.isLoadingMore = true
             $0.requestedPage = 4
-            $0.requestGeneration = 2
+            $0.requestGeneration = 1
         }
         await store.receive(
-            .pageLoaded(ExploreTestData.result(targetBooks, page: 4, totalPages: 6), generation: 2)
+            .pageLoaded(ExploreTestData.result(targetBooks, page: 4, totalPages: 6), generation: 1)
         ) {
             $0.books = targetBooks
             $0.pageBoundaries = [ExplorePageBoundary(page: 4, startIndex: 0)]
@@ -309,7 +328,7 @@ final class ExploreFailureTests: XCTestCase {
         await store.finish()
 
         let pages = await recorder.pageNumbers()
-        XCTAssertEqual(pages, [4, 4], "指定页失败后的重试必须继续请求第 4 页")
+        XCTAssertEqual(pages, [4], "指定页失败后的重试必须继续请求第 4 页")
         XCTAssertEqual(store.state.books, targetBooks)
     }
 }
