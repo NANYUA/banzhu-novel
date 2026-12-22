@@ -16,17 +16,23 @@ struct ExploreTestFailure: LocalizedError {
 
 /// 书城测试的共享数据。
 enum ExploreTestData {
+    static let syntheticPageSize = 30
+
     /// `{{page}}` 是引擎要求的页码占位符。
     static let category = ExploreCategory(
         title: "示例分类",
         urlTemplate: "/catalog/1_{{page}}.html"
     )
 
-    /// 满一页（`pageSize` 本）——用来构造「还有下一页」的初态。
+    /// 合成分类页书目——用于构造已加载书目较多的分页状态。
     static func fullPage(_ prefix: Int) -> [Book] {
-        (0 ..< ExploreFeature.pageSize).map {
+        (0 ..< syntheticPageSize).map {
             Book(path: "/book/\(prefix)_\($0)/", title: "示例书 \(prefix)-\($0)")
         }
+    }
+
+    static func result(_ books: [Book], page: Int, totalPages: Int?) -> ExplorePage {
+        ExplorePage(books: books, page: page, totalPages: totalPages)
     }
 }
 

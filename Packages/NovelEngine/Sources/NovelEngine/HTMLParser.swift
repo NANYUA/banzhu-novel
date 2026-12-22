@@ -166,6 +166,84 @@ enum HTMLParser {
         return out
     }
 
+    /// 抽取当前页可见的最大分类页码，以及明确标记的末页页码。
+    /// 普通数字链接只用于发现可跳转页，不作为源站总页数依据。
+    static func parseExplorePagination(
+        _ html: String,
+        category: ExploreCategory,
+        requestedPage: Int
+    ) -> (maximumPage: Int, totalPages: Int?) {
+        let templateParts = category.urlTemplate.components(separatedBy: "{{page}}")
+        guard templateParts.count == 2,
+              let anchorRegex = try? NSRegularExpression(
+                  pattern: #"<a\b([^>]*)>(.*?)</a>"#,
+                  options: [.caseInsensitive, .dotMatchesLineSeparators]
+              ),
+              let hrefRegex = try? NSRegularExpression(
+                  pattern: #"\bhref\s*=\s*(?:"([^"]+)"|'([^']+)')"#,
+                  options: [.caseInsensitive, .dotMatchesLineSeparators]
+              ) else {
+            return (max(1, requestedPage), nil)
+        }
+
+        let pattern = "^"
+            + NSRegularExpression.escapedPattern(for: templateParts[0])
+            + "([0-9]+)"
+            + NSRegularExpression.escapedPattern(for: templateParts[1])
+            + "$"
+        guard let pageRegex = try? NSRegularExpression(pattern: pattern) else {
+            return (max(1, requestedPage), nil)
+        }
+
+        let nsHTML = html as NSString
+        let anchors = anchorRegex.matches(in: html, range: NSRange(location: 0, length: nsHTML.length))
+        var linkedPages: [Int] = []
+        var explicitLastPages: [Int] = []
+        for anchor in anchors where anchor.numberOfRanges > 2 {
+            let attributes = nsHTML.substring(with: anchor.range(at: 1))
+            let nsAttributes = attributes as NSString
+            guard let hrefMatch = hrefRegex.firstMatch(
+                in: attributes,
+                range: NSRange(location: 0, length: nsAttributes.length)
+            ), hrefMatch.numberOfRanges > 2 else {
+                continue
+            }
+            let hrefRange = hrefMatch.range(at: 1).location == NSNotFound
+                ? hrefMatch.range(at: 2)
+                : hrefMatch.range(at: 1)
+            guard hrefRange.location != NSNotFound else { continue }
+            let href = decodeEntities(nsAttributes.substring(with: hrefRange))
+            guard let components = URLComponents(string: href) else { continue }
+            var pathAndQuery = components.path
+            if let query = components.percentEncodedQuery, !query.isEmpty {
+                pathAndQuery += "?\(query)"
+            }
+            let nsPath = pathAndQuery as NSString
+            guard let pageMatch = pageRegex.firstMatch(
+                in: pathAndQuery,
+                range: NSRange(location: 0, length: nsPath.length)
+            ),
+                  pageMatch.numberOfRanges > 1,
+                  let pageRange = Range(pageMatch.range(at: 1), in: pathAndQuery),
+                  let pageNumber = Int(pathAndQuery[pageRange]),
+                  pageNumber > 0 else {
+                continue
+            }
+            linkedPages.append(pageNumber)
+
+            let anchorText = anchorTitle(nsHTML.substring(with: anchor.range(at: 2)))
+            let lowercasedAttributes = attributes.lowercased()
+            if lowercasedAttributes.range(of: #"\brel\s*=\s*["']last["']"#, options: .regularExpression) != nil
+                || anchorText.localizedCaseInsensitiveCompare("last") == .orderedSame
+                || anchorText == "尾页" {
+                explicitLastPages.append(pageNumber)
+            }
+        }
+        let maximumPage = max(max(1, requestedPage), linkedPages.max() ?? 1)
+        let totalPages = explicitLastPages.max().map { max($0, requestedPage) }
+        return (maximumPage, totalPages)
+    }
+
     // MARK: - 详情页
     static func parseBookInfo(_ html: String, path: String) -> Book {
         var book = Book(path: path, title: "")

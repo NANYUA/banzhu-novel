@@ -30,6 +30,8 @@ public struct ExploreView: View {
     /// `List` 行里的 `NavigationLink` 会把整行接管成跳转目标（B0-5「看不到按钮」的成因）。
     @State private var detailBook: Book?
     @State private var isShowingDetail = false
+    @State private var isShowingPagePicker = false
+    @State private var pendingPageScroll: Int?
 
     init(
         store: StoreOf<ExploreFeature>,
@@ -84,6 +86,22 @@ public struct ExploreView: View {
                             }
                         )
                     }
+                }
+                .sheet(isPresented: $isShowingPagePicker) {
+                    WithViewStore(store, observe: { $0 }) { pageStore in
+                        ExplorePagePicker(
+                            currentPage: pageStore.page,
+                            totalPages: pageStore.totalPages,
+                            maximumObservedPage: pageStore.maximumObservedPage,
+                            isLoading: pageStore.isLoadingMore,
+                            onSelect: { page in
+                                pendingPageScroll = page == pageStore.page ? nil : page
+                                isShowingPagePicker = false
+                                pageStore.send(.pageSelected(page))
+                            }
+                        )
+                    }
+                    .presentationDetents([.medium, .large])
                 }
             }
         }
@@ -210,41 +228,98 @@ private extension ExploreView {
     private func bookList(
         _ viewStore: ViewStore<ExploreFeature.State, ExploreFeature.Action>
     ) -> some View {
-        List {
-            ForEach(viewStore.books) { book in
-                ExploreBookRow(book: book) {
-                    detailBook = book
-                    isShowingDetail = true
-                }
-                .listRowInsets(
-                    .init(
-                        top: DesignTokens.Spacing.xs,
-                        leading: DesignTokens.Spacing.md,
-                        bottom: DesignTokens.Spacing.xs,
-                        trailing: DesignTokens.Spacing.md
-                    )
-                )
-                .listRowSeparator(.hidden)
-                // 行背景清掉：卡面颜色由 `ExploreBookRow` 自己画（`AppTheme.Surface.card`），
-                // 这里再铺一层 List 默认的 `systemBackground`（浅色纯白）会把卡片之间的
-                // 间隙也涂白，卡片就与页面分不出层次了（同 `SearchView` 的 `resultsView(_:)`）。
-                .listRowBackground(Color.clear)
-            }
+        ScrollViewReader { proxy in
+            List {
+                bookRows(viewStore)
 
-            if let message = viewStore.moreErrorMessage {
-                // 「加载更多」失败：提示与「重试」就地长在分页行上，上面已加载的书目不动。
-                moreErrorRow(message, viewStore: viewStore)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-            } else if viewStore.hasMore {
-                loadMoreRow(viewStore)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                if let message = viewStore.moreErrorMessage {
+                    // 「加载更多」失败：提示与「重试」就地长在分页行上，上面已加载的书目不动。
+                    moreErrorRow(message, viewStore: viewStore)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                } else if viewStore.hasMore || viewStore.isLoadingMore {
+                    loadMoreRow(viewStore)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                } else if viewStore.selectedCategory != nil {
+                    endOfBooksRow(viewStore)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .onChange(of: viewStore.page) { _, newPage in
+                guard pendingPageScroll == newPage else { return }
+                pendingPageScroll = nil
+                Task { @MainActor in
+                    await Task.yield()
+                    withAnimation {
+                        proxy.scrollTo(pageBoundaryID(newPage), anchor: .top)
+                    }
+                }
+            }
+            .onChange(of: viewStore.moreErrorMessage) { _, message in
+                if message != nil {
+                    pendingPageScroll = nil
+                }
             }
         }
-        .listStyle(.plain)
-        // 让 List 自己的滚动背景透出页面分组灰。
-        .scrollContentBackground(.hidden)
+    }
+
+    private func bookRows(
+        _ viewStore: ViewStore<ExploreFeature.State, ExploreFeature.Action>
+    ) -> some View {
+        let boundariesByIndex = Dictionary(
+            viewStore.pageBoundaries.map { ($0.startIndex, $0) },
+            uniquingKeysWith: { current, _ in current }
+        )
+        ForEach(viewStore.books.indices, id: \.self) { index in
+            if let boundary = pageBoundary(
+                at: index,
+                boundaries: boundariesByIndex,
+                currentPage: viewStore.page,
+                hasBooks: !viewStore.books.isEmpty
+            ) {
+                pageBoundaryRow(boundary.page)
+                    .listRowInsets(
+                        .init(
+                            top: DesignTokens.Spacing.xs,
+                            leading: DesignTokens.Spacing.md,
+                            bottom: DesignTokens.Spacing.xs,
+                            trailing: DesignTokens.Spacing.md
+                        )
+                    )
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
+
+            let book = viewStore.books[index]
+            ExploreBookRow(book: book) {
+                detailBook = book
+                isShowingDetail = true
+            }
+            .onAppear {
+                guard book.id == viewStore.books.last?.id,
+                      viewStore.hasMore,
+                      !viewStore.isLoadingMore,
+                      viewStore.moreErrorMessage == nil
+                else {
+                    return
+                }
+                viewStore.send(.loadMore)
+            }
+            .listRowInsets(
+                .init(
+                    top: DesignTokens.Spacing.xs,
+                    leading: DesignTokens.Spacing.md,
+                    bottom: DesignTokens.Spacing.xs,
+                    trailing: DesignTokens.Spacing.md
+                )
+            )
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
     }
 
     /// 「加载更多」失败的行内提示 + 「重试」。
@@ -257,8 +332,8 @@ private extension ExploreView {
     ) -> some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
             Text(message)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.body)
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             // HIG §9：`.controlSize(.large)` 把「重试」抬到 44pt 命中区（同 `failureView`）。
@@ -277,18 +352,82 @@ private extension ExploreView {
         HStack(spacing: DesignTokens.Spacing.sm) {
             if viewStore.isLoadingMore {
                 ProgressView()
-                    .controlSize(.small)
+                Text("正在加载第 \(viewStore.requestedPage ?? viewStore.page + 1) 页")
+                    .font(.body)
+                    .foregroundStyle(.primary)
+            } else {
+                Button("加载下一页") {
+                    viewStore.send(.loadMore)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
             }
-            Button {
-                viewStore.send(.loadMore)
-            } label: {
-                Text("加载更多")
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .disabled(viewStore.isLoadingMore)
         }
         .frame(maxWidth: .infinity)
+        .frame(minHeight: 52)
+    }
+
+    private func endOfBooksRow(
+        _ viewStore: ViewStore<ExploreFeature.State, ExploreFeature.Action>
+    ) -> some View {
+        Text(viewStore.totalPages == viewStore.page ? "已到最后一页" : "没有更多书籍")
+            .font(.body)
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 52)
+    }
+
+    private func pageBoundary(
+        at index: Int,
+        boundaries: [Int: ExplorePageBoundary],
+        currentPage: Int,
+        hasBooks: Bool
+    ) -> ExplorePageBoundary? {
+        if let boundary = boundaries[index] {
+            return boundary
+        }
+        guard index == 0, hasBooks else { return nil }
+        return ExplorePageBoundary(page: boundaries[0]?.page ?? currentPage, startIndex: 0)
+    }
+
+    private func pageBoundaryRow(_ page: Int) -> some View {
+        HStack(spacing: DesignTokens.Spacing.sm) {
+            Rectangle()
+                .fill(Color.secondary.opacity(0.35))
+                .frame(height: 1)
+
+            Button {
+                isShowingPagePicker = true
+            } label: {
+                HStack(spacing: DesignTokens.Spacing.xs) {
+                    Image(systemName: "list.number")
+                    Text("第 \(page) 页")
+                        .font(.body.weight(.semibold))
+                    Image(systemName: "chevron.up.chevron.down")
+                }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, DesignTokens.Spacing.md)
+                .frame(minHeight: 44)
+                .background(AppTheme.Surface.card, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1)
+            }
+            .accessibilityLabel("选择页码")
+            .accessibilityValue("第 \(page) 页")
+
+            Rectangle()
+                .fill(Color.secondary.opacity(0.35))
+                .frame(height: 1)
+        }
+        .id(pageBoundaryID(page))
+        .frame(minHeight: 56)
+    }
+
+    private func pageBoundaryID(_ page: Int) -> String {
+        "explore-page-\(page)"
     }
 }
 
@@ -359,8 +498,8 @@ private struct ExploreBookRow: View {
                         .lineLimit(1)
 
                     Text(book.author.isEmpty ? "未知作者" : book.author)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -90,7 +90,7 @@ Xcode 16.4 + macos-15 runner 下，宏插件报 `produced malformed response`，
 │   └── 站点解析规范.md
 ├── App/
 │   ├── Resources/Info.plist
-│   └── Sources/                     # SwiftUI 视图层（24 文件）
+│   └── Sources/                     # SwiftUI 视图层（25 文件）
 │       ├── AppMain.swift            # @main 入口
 │       ├── RootView.swift           # 三 tab 根视图 + 全局覆盖层
 │       ├── BookshelfView*.swift     # 书架（+GroupBar 分组条）
@@ -106,7 +106,7 @@ Xcode 16.4 + macos-15 runner 下，宏插件报 `produced malformed response`，
 │       ├── GuardView.swift          # 盾页/人机校验覆盖层
 │       └── AppTheme / DesignTokens / PressableCardButtonStyle.swift
 ├── Packages/
-│   ├── NovelEngine/                 # 纯逻辑层（9 文件）
+│   ├── NovelEngine/                 # 纯逻辑层（10 文件，含 ExplorePage 分页结果）
 │   │   ├── Sources/NovelEngine/     # 网络 / 解析 / 解码 / 重试 / 日志
 │   │   └── Tests/                   # 含 Fixtures 快照测试与目录分页回归测试
 │   ├── NovelCore/                   # 状态 + 存储 + 分页算法（42 文件）
@@ -115,7 +115,7 @@ Xcode 16.4 + macos-15 runner 下，宏插件报 `produced malformed response`，
 │   │   │   ├── Storage/             # NovelStore (SwiftData) / CacheEvictionPlanner
 │   │   │   ├── Shelf/               # BookshelfFeature / ShelfRow / ShelfLoader / ShelfAdder /
 │   │   │   │                        #   ShelfGroupStore / ShelfBatchDownloader
-│   │   │   ├── Search/ Detail/ Download/ Explore/
+│   │   │   ├── Search/ Detail/ Download/ Explore/（含源站总页数分页状态）
 │   │   │   ├── Reader/              # ReaderFeature / ReaderLoader / ChapterCacheStore /
 │   │   │   │                        #   ReadingSettingsStore / PagePanTracking / SlideTracking …
 │   │   │   ├── Pagination/          # Paginator / TextCursor / TextMeasuring / PageRange

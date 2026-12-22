@@ -13,7 +13,7 @@ import Foundation
 // 拆成 SPM 包后跨包访问必须是 `public`，否则外面的包看不到这些类型。
 
 /// 书籍（搜索结果 / 书架项）
-public struct Book: Identifiable, Codable, Hashable {
+public struct Book: Identifiable, Codable, Hashable, Sendable {
     public var id: String { path }          // 相对路径 /区/书号/ 作唯一键
     public var path: String                 // 如 /49/49034/
     public var title: String
@@ -59,7 +59,7 @@ public struct Chapter: Identifiable, Codable, Hashable {
 }
 
 /// 书城分类入口
-public struct ExploreCategory: Identifiable, Hashable {
+public struct ExploreCategory: Identifiable, Hashable, Sendable {
     public var id: String { title }
     public var title: String
     public var urlTemplate: String          // 含 {{page}}

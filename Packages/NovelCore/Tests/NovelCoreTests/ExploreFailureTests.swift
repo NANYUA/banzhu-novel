@@ -54,7 +54,7 @@ final class ExploreFailureTests: XCTestCase {
         } withDependencies: {
             $0.exploreService.books = { category, page in
                 try await recorder.recordBooks(title: category.title, page: page)
-                return pageOne
+                return ExploreTestData.result(pageOne, page: page, totalPages: 3)
             }
         }
 
@@ -63,21 +63,31 @@ final class ExploreFailureTests: XCTestCase {
         await store.send(.categorySelected(ExploreTestData.category)) {
             $0.selectedCategory = ExploreTestData.category
             $0.isLoading = true
+            $0.requestedPage = 1
+            $0.requestGeneration = 1
         }
-        await store.receive(.booksFailed("书目加载失败：网络不可用。")) {
+        await store.receive(.booksFailed("书目加载失败：网络不可用。", generation: 1)) {
             $0.isLoading = false
+            $0.requestedPage = nil
             $0.errorMessage = "书目加载失败：网络不可用。"
             $0.failedStep = .firstPage
         }
         await store.send(.retry) {
             $0.isLoading = true
+            $0.requestedPage = 1
+            $0.requestGeneration = 2
             $0.errorMessage = nil
             $0.failedStep = nil
         }
-        await store.receive(.booksLoaded(pageOne)) {
+        await store.receive(
+            .booksLoaded(ExploreTestData.result(pageOne, page: 1, totalPages: 3), generation: 2)
+        ) {
             $0.books = pageOne
+            $0.pageBoundaries = [ExplorePageBoundary(page: 1, startIndex: 0)]
             $0.isLoading = false
             $0.hasMore = true
+            $0.totalPages = 3
+            $0.requestedPage = nil
         }
         await store.finish()
 
@@ -97,6 +107,7 @@ final class ExploreFailureTests: XCTestCase {
                 categories: [ExploreTestData.category],
                 selectedCategory: ExploreTestData.category,
                 books: pageOne,
+                page: 1,
                 hasMore: true
             )
         ) {
@@ -104,7 +115,7 @@ final class ExploreFailureTests: XCTestCase {
         } withDependencies: {
             $0.exploreService.books = { category, page in
                 try await recorder.recordBooks(title: category.title, page: page)
-                return []
+                return ExploreTestData.result([], page: page, totalPages: nil)
             }
         }
 
@@ -112,11 +123,14 @@ final class ExploreFailureTests: XCTestCase {
 
         await store.send(.loadMore) {
             $0.isLoadingMore = true
+            $0.requestedPage = 2
+            $0.requestGeneration = 1
         }
-        await store.receive(.moreFailed("加载更多失败：网络不可用。")) {
+        await store.receive(.moreFailed("加载更多失败：网络不可用。", page: 2, generation: 1)) {
             $0.moreErrorMessage = "加载更多失败：网络不可用。"
             $0.failedStep = .more
             $0.isLoadingMore = false
+            $0.requestedPage = nil
         }
         await store.finish()
 
@@ -137,14 +151,15 @@ final class ExploreFailureTests: XCTestCase {
                 selectedCategory: ExploreTestData.category,
                 books: loaded,
                 page: 3,
-                hasMore: true
+                hasMore: true,
+                totalPages: 8
             )
         ) {
             ExploreFeature()
         } withDependencies: {
             $0.exploreService.books = { category, page in
                 try await recorder.recordBooks(title: category.title, page: page)
-                return pageFour
+                return ExploreTestData.result(pageFour, page: page, totalPages: 8)
             }
         }
 
@@ -152,23 +167,36 @@ final class ExploreFailureTests: XCTestCase {
 
         await store.send(.loadMore) {
             $0.isLoadingMore = true
+            $0.requestedPage = 4
+            $0.requestGeneration = 1
         }
-        await store.receive(.moreFailed("加载更多失败：网络不可用。")) {
+        await store.receive(.moreFailed("加载更多失败：网络不可用。", page: 4, generation: 1)) {
             $0.moreErrorMessage = "加载更多失败：网络不可用。"
             $0.failedStep = .more
             $0.isLoadingMore = false
+            $0.requestedPage = nil
         }
         // 重试：派发时清掉局部失败并重新置加载中，**不碰** `books` / `page`。
         await store.send(.retry) {
             $0.moreErrorMessage = nil
             $0.failedStep = nil
             $0.isLoadingMore = true
+            $0.requestedPage = 4
+            $0.requestGeneration = 2
         }
-        await store.receive(.moreLoaded(pageFour, page: 4)) {
+        await store.receive(
+            .moreLoaded(ExploreTestData.result(pageFour, page: 4, totalPages: 8), generation: 2)
+        ) {
             $0.books = loaded + pageFour
+            $0.pageBoundaries = [
+                ExplorePageBoundary(page: 3, startIndex: 0),
+                ExplorePageBoundary(page: 4, startIndex: loaded.count),
+            ]
             $0.page = 4
             $0.isLoadingMore = false
-            $0.hasMore = false
+            $0.hasMore = true
+            $0.totalPages = 8
+            $0.requestedPage = nil
         }
         await store.finish()
 
@@ -194,24 +222,94 @@ final class ExploreFailureTests: XCTestCase {
                 selectedCategory: ExploreTestData.category,
                 books: pageOne,
                 isLoadingMore: true,
-                hasMore: true
+                hasMore: true,
+                totalPages: 5,
+                requestedPage: 2,
+                requestGeneration: 1
             )
         ) {
             ExploreFeature()
         }
 
-        await store.send(.moreLoaded(pageTwo, page: 2)) {
+        await store.send(
+            .moreLoaded(ExploreTestData.result(pageTwo, page: 2, totalPages: 5), generation: 1)
+        ) {
             $0.books = pageOne + pageTwo
+            $0.pageBoundaries = [
+                ExplorePageBoundary(page: 1, startIndex: 0),
+                ExplorePageBoundary(page: 2, startIndex: pageOne.count),
+            ]
             $0.page = 2
             $0.isLoadingMore = false
-            $0.hasMore = false
+            $0.hasMore = true
             $0.moreErrorMessage = nil
             $0.failedStep = nil
+            $0.requestedPage = nil
+            $0.totalPages = 5
         }
         await store.finish()
 
         XCTAssertNil(store.state.moreErrorMessage, "下一页加载成功后旧错误不得粘着")
         XCTAssertNil(store.state.failedStep, "失败步骤也要一起清掉，否则 `.retry` 还会重发这一页")
         XCTAssertEqual(store.state.books, pageOne + pageTwo)
+    }
+
+    func test指定页失败后重试仍请求相同页() async {
+        let oldBooks = [Book(path: "/book/old/", title: "原有书籍")]
+        let targetBooks = [Book(path: "/book/target/", title: "目标书籍")]
+        let recorder = ExploreCallRecorder()
+        let store = TestStore(
+            initialState: ExploreFeature.State(
+                categories: [ExploreTestData.category],
+                selectedCategory: ExploreTestData.category,
+                books: oldBooks,
+                page: 1,
+                hasMore: true,
+                totalPages: 6
+            )
+        ) {
+            ExploreFeature()
+        } withDependencies: {
+            $0.exploreService.books = { category, page in
+                try await recorder.recordBooks(title: category.title, page: page)
+                return ExploreTestData.result(targetBooks, page: page, totalPages: 6)
+            }
+        }
+        await recorder.failBookCalls(1)
+
+        await store.send(.pageSelected(4)) {
+            $0.isLoadingMore = true
+            $0.requestedPage = 4
+            $0.requestGeneration = 1
+        }
+        await store.receive(.pageFailed("跳转到第 4 页失败：网络不可用。", page: 4, generation: 1)) {
+            $0.moreErrorMessage = "跳转到第 4 页失败：网络不可用。"
+            $0.failedStep = .page(4)
+            $0.isLoadingMore = false
+            $0.requestedPage = nil
+        }
+        await store.send(.retry) {
+            $0.moreErrorMessage = nil
+            $0.failedStep = nil
+            $0.isLoadingMore = true
+            $0.requestedPage = 4
+            $0.requestGeneration = 2
+        }
+        await store.receive(
+            .pageLoaded(ExploreTestData.result(targetBooks, page: 4, totalPages: 6), generation: 2)
+        ) {
+            $0.books = targetBooks
+            $0.pageBoundaries = [ExplorePageBoundary(page: 4, startIndex: 0)]
+            $0.page = 4
+            $0.hasMore = true
+            $0.isLoadingMore = false
+            $0.requestedPage = nil
+            $0.totalPages = 6
+        }
+        await store.finish()
+
+        let pages = await recorder.pageNumbers()
+        XCTAssertEqual(pages, [4, 4], "指定页失败后的重试必须继续请求第 4 页")
+        XCTAssertEqual(store.state.books, targetBooks)
     }
 }
