@@ -167,13 +167,7 @@ private extension ChapterListView {
     /// 本地状态标记。判定一律走 `ChapterItem.isDownloaded`（`ChapterRecord.source`）。
     @ViewBuilder
     func statusBadge(_ chapter: ChapterItem) -> some View {
-        if chapter.isDownloaded {
-            // 状态色统一：已下载与已缓存正文都属「已完成」→ 系统绿。
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.caption)
-                .foregroundStyle(.green)
-                .accessibilityLabel("已下载")
-        } else if chapter.hasLocalText {
+        if chapter.hasLocalText, !chapter.isDownloaded {
             Image(systemName: "checkmark.circle")
                 .font(.caption)
                 .foregroundStyle(.green)

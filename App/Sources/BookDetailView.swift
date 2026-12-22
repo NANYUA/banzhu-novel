@@ -80,9 +80,9 @@ struct BookDetailView: View {
                     header(viewStore.detail)
                     detailStatus(viewStore)
                     shelfSection(viewStore)
+                    primaryActions(viewStore)
                     introSection(viewStore.detail.intro)
                     infoSection(viewStore.detail)
-                    primaryActions(viewStore)
                     directorySection(viewStore)
                 }
                 .padding(.horizontal, DesignTokens.Spacing.md)

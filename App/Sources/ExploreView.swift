@@ -484,13 +484,23 @@ private struct ExploreBookRow: View {
         // 🔴 整卡跳详情用 `Button` + 外层显式 push，不用 `NavigationLink`。
         Button(action: onOpen) {
             HStack(spacing: DesignTokens.Spacing.sm) {
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
-                    .fill(AppTheme.Surface.inset)
-                    .frame(width: 48, height: 64)
-                    .overlay {
-                        Image(systemName: "book.closed")
-                            .foregroundStyle(.quaternary)
+                AsyncImage(url: URL(string: book.coverUrl)) { phase in
+                    switch phase {
+                    case let .success(image):
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    default:
+                        RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
+                            .fill(AppTheme.Surface.inset)
+                            .overlay {
+                                Image(systemName: "book.closed")
+                                    .foregroundStyle(.quaternary)
+                            }
                     }
+                }
+                .frame(width: 48, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
 
                 VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
                     Text(book.title)

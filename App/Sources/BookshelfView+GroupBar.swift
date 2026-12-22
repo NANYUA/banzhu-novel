@@ -30,7 +30,7 @@ extension BookshelfView {
             // 滚动列表时它固定不动，把「筛选」和「内容」两个区块分开。
             Divider()
         }
-        .background(AppTheme.Surface.page)
+        .background(.ultraThinMaterial)
     }
 
     private func groupChips(

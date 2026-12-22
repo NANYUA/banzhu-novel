@@ -351,12 +351,15 @@ private extension ReaderView {
     /// 下载完成后自动隐藏也仍在，两条都还走 `setChromeVisible` 这一个写入口（U1-2）。
     /// 被去掉的只有 `eye.slash` 这一个**入口**，那是 owner 明确要求的替换。
     ///
-    /// ⚠️ **更多选项待添加**：先放一条不可点的占位项，而不是留一个空 `Menu`
-    /// —— 空菜单点开是一片空白，用户会以为控件坏了（§11 反馈：别给一个点了没反应的入口）。
+    /// 菜单提供常用的阅读设置和控制栏隐藏动作，避免出现没有反馈的空菜单。
     private func readerMoreMenu() -> some View {
         Menu {
-            Button("更多选项待添加") {}
-                .disabled(true)
+            Button("阅读设置") {
+                isShowingSettings = true
+            }
+            Button("隐藏控制栏") {
+                setChromeVisible(false)
+            }
         } label: {
             Image(systemName: "ellipsis.circle")
                 // HIG §9：视觉图标可小于 44pt，命中区必须补足。
