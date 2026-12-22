@@ -3,6 +3,17 @@ import Dependencies
 import Foundation
 import NovelEngine
 
+/// 已加载书目中某一来源页的起始位置。
+public struct ExplorePageBoundary: Equatable, Sendable {
+    public let page: Int
+    public let startIndex: Int
+
+    public init(page: Int, startIndex: Int) {
+        self.page = page
+        self.startIndex = startIndex
+    }
+}
+
 /// 书城 —— 分类入口 + 分类书目分页。
 ///
 /// ## 为什么分类要落盘缓存（「固定分类」）
@@ -12,10 +23,8 @@ import NovelEngine
 /// （见 `loadCategories`；读写实现见 `ExploreCategoryStore.swift`）。
 ///
 /// ## 分页终止判据
-/// **返回不足一页（`pageSize` = 30 本）即视为末页**：`hasMore` 置 `false`，
-/// 之后 `.loadMore` 一律 no-op（守卫见 `.loadMore` 分支）。
-/// 阈值与 `SearchFeature` 的分页口径一致（书目列表页满一页才继续翻）。
-/// ⚠️ 若列表页实际每页不足 30 本，翻页会提前停住 —— 只需改 `pageSize` 一处。
+/// 书源提供总页数时，以总页数决定是否还有下一页。解析不到总页数时，非空页可继续
+/// 加载，空页结束，避免由固定书目数量猜测书源分页。
 ///
 /// ## 「加载更多」失败是局部失败
 /// 翻页失败只记在 `State.moreErrorMessage` 上，**不写 `State.errorMessage`**：
@@ -24,9 +33,6 @@ import NovelEngine
 /// `.retry` 按 `State.failedStep` 重发**同一页**，而不是退回第 1 页。
 public struct ExploreFeature: Reducer {
     public init() {}
-
-    /// 「还有下一页」的阈值：满一页才允许继续翻（与 `SearchFeature` 同口径）。
-    static let pageSize = 30
 
     public struct State: Equatable {
         public init(
@@ -39,7 +45,12 @@ public struct ExploreFeature: Reducer {
             books: [Book] = [],
             page: Int = 1,
             isLoadingMore: Bool = false,
-            hasMore: Bool = false
+            hasMore: Bool = false,
+            totalPages: Int? = nil,
+            maximumObservedPage: Int? = nil,
+            requestedPage: Int? = nil,
+            requestGeneration: Int = 0,
+            pageBoundaries: [ExplorePageBoundary] = []
         ) {
             self.categories = categories
             self.isLoading = isLoading
@@ -51,6 +62,11 @@ public struct ExploreFeature: Reducer {
             self.page = page
             self.isLoadingMore = isLoadingMore
             self.hasMore = hasMore
+            self.totalPages = totalPages
+            self.maximumObservedPage = maximumObservedPage
+            self.requestedPage = requestedPage
+            self.requestGeneration = requestGeneration
+            self.pageBoundaries = pageBoundaries
         }
 
         /// 书城分类（来自落盘缓存或一次联网）。
@@ -85,10 +101,28 @@ public struct ExploreFeature: Reducer {
         /// 当前分类已加载的书目。
         public var books: [Book] = []
 
+        /// 已加载书目的页首索引。索引对应 books，用于在长列表中插入页码入口。
+        ///
+        /// 只记录实际追加了新书的页面。空页或完全重复的页面不会创建边界，
+        /// 跳转到指定页后则以该页作为新的列表起点。
+        public var pageBoundaries: [ExplorePageBoundary]
+
         /// 当前分类已加载到第几页（从 1 起）。
         public var page = 1
 
-        /// 正在加载当前分类的下一页。
+        /// 源站明确提供的总页数。无法确认时为 nil。
+        public var totalPages: Int?
+
+        /// 当前页面可见的最大页码。它只作为跳页的已知上界，不代表总页数。
+        public var maximumObservedPage: Int?
+
+        /// 正在请求的页码。加载结束或失败后清空。
+        public var requestedPage: Int?
+
+        /// 请求序号。分类或页码变化后递增，用于丢弃过期响应。
+        public var requestGeneration: Int
+
+        /// 正在加载下一页或执行页码跳转。
         public var isLoadingMore = false
 
         /// 是否还有下一页（判定口径见类型注释）。
@@ -105,16 +139,22 @@ public struct ExploreFeature: Reducer {
         /// 选中分类：拉它的第 1 页。
         case categorySelected(ExploreCategory)
         /// 第 1 页就绪。
-        case booksLoaded([Book])
+        case booksLoaded(ExplorePage, generation: Int)
         /// 第 1 页失败。
-        case booksFailed(String)
+        case booksFailed(String, generation: Int)
         /// 加载当前分类的下一页。
         case loadMore
         /// 下一页就绪。
-        case moreLoaded([Book], page: Int)
+        case moreLoaded(ExplorePage, generation: Int)
         /// 下一页失败。**局部失败**：只记在 `State.moreErrorMessage` 上，
         /// 既有书目、页码与整页失败态都不受影响。
-        case moreFailed(String)
+        case moreFailed(String, page: Int, generation: Int)
+        /// 选择分类内的指定页。
+        case pageSelected(Int)
+        /// 指定页就绪。
+        case pageLoaded(ExplorePage, generation: Int)
+        /// 指定页失败。
+        case pageFailed(String, page: Int, generation: Int)
         /// 重试「当前失败的那一步」（依据 `State.failedStep`）：
         /// 分类失败 → 重拉分类；首屏失败 → 重拉第 1 页；翻页失败 → 重发**同一页**。
         case retry
@@ -154,45 +194,126 @@ public struct ExploreFeature: Reducer {
             case let .categorySelected(category):
                 return loadFirstPage(&state, category: category, service: exploreService)
 
-            case let .booksLoaded(books):
-                state.books = books
+            case let .booksLoaded(result, generation):
+                guard generation == state.requestGeneration,
+                      state.requestedPage == 1,
+                      result.page == 1
+                else {
+                    return .none
+                }
+                state.books = result.books
+                state.pageBoundaries = result.books.isEmpty
+                    ? []
+                    : [ExplorePageBoundary(page: 1, startIndex: 0)]
                 state.isLoading = false
                 state.page = 1
-                state.hasMore = books.count >= Self.pageSize
+                state.totalPages = maxPage(nil, normalizedTotalPages(result.totalPages))
+                state.maximumObservedPage = normalizedPage(result.maximumPage)
+                state.hasMore = hasNextPage(page: 1, totalPages: state.totalPages, books: result.books)
+                state.requestedPage = nil
                 clearFailure(&state)
                 return .none
 
-            case let .booksFailed(message):
+            case let .booksFailed(message, generation):
+                guard generation == state.requestGeneration, state.requestedPage == 1 else {
+                    return .none
+                }
                 state.isLoading = false
+                state.requestedPage = nil
                 state.errorMessage = message
                 state.failedStep = .firstPage
                 return .none
 
             case .loadMore:
+                if let totalPages = state.totalPages, state.page >= totalPages {
+                    return .none
+                }
                 return loadMore(&state, service: exploreService)
 
-            case let .moreLoaded(books, page):
-                // 切换分类后旧请求可能晚到：页码对不上就丢弃，
-                // 否则会把上一个分类的书追加进当前列表。
-                guard page == state.page + 1 else {
-                    state.isLoadingMore = false
+            case let .moreLoaded(result, generation):
+                guard generation == state.requestGeneration,
+                      state.requestedPage == result.page,
+                      result.page == state.page + 1
+                else {
                     return .none
                 }
                 let existing = Set(state.books.map(\.path))
-                state.books.append(contentsOf: books.filter { !existing.contains($0.path) })
-                state.page = page
+                let newBooks = result.books.filter { !existing.contains($0.path) }
+                if !newBooks.isEmpty, state.pageBoundaries.isEmpty, !state.books.isEmpty {
+                    state.pageBoundaries = [
+                        ExplorePageBoundary(page: state.page, startIndex: 0),
+                    ]
+                }
+                let pageStartIndex = state.books.count
+                state.books.append(contentsOf: newBooks)
                 state.isLoadingMore = false
-                state.hasMore = books.count >= Self.pageSize
+                state.totalPages = maxPage(state.totalPages, normalizedTotalPages(result.totalPages))
+                state.maximumObservedPage = maxPage(state.maximumObservedPage, result.maximumPage)
+                if newBooks.isEmpty {
+                    state.hasMore = false
+                } else {
+                    state.pageBoundaries.append(
+                        ExplorePageBoundary(page: result.page, startIndex: pageStartIndex)
+                    )
+                    state.page = result.page
+                    state.hasMore = hasNextPage(page: state.page, totalPages: state.totalPages, books: newBooks)
+                }
+                state.requestedPage = nil
                 clearFailure(&state)
                 return .none
 
-            case let .moreFailed(message):
+            case let .moreFailed(message, page, generation):
+                guard generation == state.requestGeneration, state.requestedPage == page else {
+                    return .none
+                }
                 // 🔴 局部失败：只写 `moreErrorMessage`，**不写 `errorMessage`**。
                 // 写它会让 `ExploreView` 把整份已经加载好的书目换成整页失败态，
                 // 用户翻了半天看到的书会被一次网络抖动全部顶掉。
                 state.moreErrorMessage = message
                 state.failedStep = .more
                 state.isLoadingMore = false
+                state.requestedPage = nil
+                return .none
+
+            case let .pageSelected(page):
+                guard page > 0,
+                      page <= (state.totalPages ?? state.maximumObservedPage ?? state.page),
+                      page != state.page,
+                      !state.isLoading, !state.isLoadingMore,
+                      let category = state.selectedCategory
+                else {
+                    return .none
+                }
+                return loadSelectedPage(&state, category: category, page: page, service: exploreService)
+
+            case let .pageLoaded(result, generation):
+                guard generation == state.requestGeneration,
+                      state.requestedPage == result.page,
+                      result.page > 0
+                else {
+                    return .none
+                }
+                state.books = result.books
+                state.pageBoundaries = result.books.isEmpty
+                    ? []
+                    : [ExplorePageBoundary(page: result.page, startIndex: 0)]
+                state.page = result.page
+                state.totalPages = maxPage(state.totalPages, normalizedTotalPages(result.totalPages))
+                state.maximumObservedPage = maxPage(state.maximumObservedPage, result.maximumPage)
+                state.hasMore = hasNextPage(page: result.page, totalPages: state.totalPages, books: result.books)
+                state.isLoadingMore = false
+                state.requestedPage = nil
+                clearFailure(&state)
+                return .none
+
+            case let .pageFailed(message, page, generation):
+                guard generation == state.requestGeneration, state.requestedPage == page else {
+                    return .none
+                }
+                state.moreErrorMessage = message
+                state.failedStep = .page(page)
+                state.isLoadingMore = false
+                state.requestedPage = nil
                 return .none
 
             case .retry:
@@ -217,6 +338,10 @@ public struct ExploreFeature: Reducer {
                     // 重发**同一页**：`loadMore` 只按 `page + 1` 再请求一次，
                     // 不碰 `books` / `page` / `hasMore`，所以分页位置原地保住。
                     return loadMore(&state, service: exploreService)
+
+                case let .page(page):
+                    guard let category = state.selectedCategory else { return .none }
+                    return loadSelectedPage(&state, category: category, page: page, service: exploreService)
                 }
             }
         }
@@ -237,6 +362,8 @@ public extension ExploreFeature {
         case firstPage
         /// 当前分类的下一页。
         case more
+        /// 当前分类的指定页。
+        case page(Int)
     }
 }
 
@@ -283,17 +410,22 @@ private func loadFirstPage(
 ) -> Effect<ExploreFeature.Action> {
     state.selectedCategory = category
     state.books = []
+    state.pageBoundaries = []
     state.page = 1
+    state.totalPages = nil
+    state.maximumObservedPage = nil
+    state.requestedPage = nil
     state.hasMore = false
     state.isLoadingMore = false
     state.isLoading = true
     clearFailure(&state)
+    let generation = beginRequest(&state, page: 1)
     return .run { send in
         do {
-            let books = try await service.books(category, 1)
-            await send(.booksLoaded(books))
+            let result = try await service.books(category, 1)
+            await send(.booksLoaded(result, generation: generation))
         } catch {
-            await send(.booksFailed("书目加载失败：\(error.localizedDescription)"))
+            await send(.booksFailed("书目加载失败：\(error.localizedDescription)", generation: generation))
         }
     }
 }
@@ -311,16 +443,72 @@ private func loadMore(
     guard state.hasMore, !state.isLoadingMore else { return .none }
     guard let category = state.selectedCategory else { return .none }
     clearFailure(&state)
-    state.isLoadingMore = true
     let nextPage = state.page + 1
+    let generation = beginRequest(&state, page: nextPage)
+    state.isLoadingMore = true
     return .run { send in
         do {
-            let books = try await service.books(category, nextPage)
-            await send(.moreLoaded(books, page: nextPage))
+            let result = try await service.books(category, nextPage)
+            await send(.moreLoaded(result, generation: generation))
         } catch {
-            await send(.moreFailed("加载更多失败：\(error.localizedDescription)"))
+            await send(.moreFailed("加载更多失败：\(error.localizedDescription)", page: nextPage, generation: generation))
         }
     }
+}
+
+/// 加载指定页。请求期间保留当前列表，成功后由 reducer 替换为目标页。
+private func loadSelectedPage(
+    _ state: inout ExploreFeature.State,
+    category: ExploreCategory,
+    page: Int,
+    service: ExploreService
+) -> Effect<ExploreFeature.Action> {
+    guard page > 0, !state.isLoadingMore else { return .none }
+    clearFailure(&state)
+    let generation = beginRequest(&state, page: page)
+    state.isLoadingMore = true
+    return .run { send in
+        do {
+            let result = try await service.books(category, page)
+            await send(.pageLoaded(result, generation: generation))
+        } catch {
+            await send(.pageFailed("跳转到第 \(page) 页失败：\(error.localizedDescription)", page: page, generation: generation))
+        }
+    }
+}
+
+private func beginRequest(_ state: inout ExploreFeature.State, page: Int) -> Int {
+    state.requestGeneration += 1
+    state.requestedPage = page
+    return state.requestGeneration
+}
+
+private func normalizedTotalPages(_ totalPages: Int?) -> Int? {
+    guard let totalPages, totalPages > 0 else { return nil }
+    return totalPages
+}
+
+private func normalizedPage(_ page: Int?) -> Int? {
+    guard let page, page > 0 else { return nil }
+    return page
+}
+
+private func maxPage(_ lhs: Int?, _ rhs: Int?) -> Int? {
+    switch (normalizedPage(lhs), normalizedPage(rhs)) {
+    case let (.some(first), .some(second)):
+        max(first, second)
+    case let (.some(page), nil), let (nil, .some(page)):
+        page
+    case (nil, nil):
+        nil
+    }
+}
+
+private func hasNextPage(page: Int, totalPages: Int?, books: [Book]) -> Bool {
+    if let totalPages {
+        return page < totalPages
+    }
+    return !books.isEmpty
 }
 
 /// 清空**全部**失败记录（两个文案 + 失败步骤）。
@@ -340,7 +528,7 @@ private func clearFailure(_ state: inout ExploreFeature.State) {
 /// 收进闭包后测试只替换闭包，就能断言完整的状态迁移。
 struct ExploreService: Sendable {
     var categories: @Sendable () async throws -> [ExploreCategory]
-    var books: @Sendable (ExploreCategory, Int) async throws -> [Book]
+    var books: @Sendable (ExploreCategory, Int) async throws -> ExplorePage
 }
 
 extension DependencyValues {
@@ -360,7 +548,7 @@ extension DependencyValues {
         /// 测试默认值：空分类 + 空书目，避免忘记注入桩时意外联网。
         static let testValue = ExploreService(
             categories: { [] },
-            books: { _, _ in [] }
+            books: { _, page in ExplorePage(books: [], page: page, totalPages: nil) }
         )
     }
 }

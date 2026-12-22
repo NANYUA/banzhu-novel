@@ -139,9 +139,19 @@ public actor NovelEngine {
 
     // MARK: - 书城分类
 
-    public func explore(category: ExploreCategory, page: Int = 1) async throws -> [Book] {
+    public func explore(category: ExploreCategory, page: Int = 1) async throws -> ExplorePage {
         let html = try await fetch(path: category.url(page: page), body: nil)
-        return HTMLParser.parseBookList(html)
+        let pagination = HTMLParser.parseExplorePagination(
+            html,
+            category: category,
+            requestedPage: page
+        )
+        return ExplorePage(
+            books: HTMLParser.parseBookList(html),
+            page: page,
+            totalPages: pagination.totalPages,
+            maximumPage: pagination.maximumPage
+        )
     }
 
     /// 抽首页（`/`）里的分类入口：标题 + 含 `{{page}}` 的路径模板。

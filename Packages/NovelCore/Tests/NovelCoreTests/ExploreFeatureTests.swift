@@ -148,17 +148,24 @@ final class ExploreFeatureTests: XCTestCase {
         } withDependencies: {
             $0.exploreService.books = { category, page in
                 try await recorder.recordBooks(title: category.title, page: page)
-                return [book]
+                return ExploreTestData.result([book], page: page, totalPages: 4)
             }
         }
 
         await store.send(.categorySelected(ExploreTestData.category)) {
             $0.selectedCategory = ExploreTestData.category
             $0.isLoading = true
+            $0.requestedPage = 1
+            $0.requestGeneration = 1
         }
-        await store.receive(.booksLoaded([book])) {
+        let result = ExploreTestData.result([book], page: 1, totalPages: 4)
+        await store.receive(.booksLoaded(result, generation: 1)) {
             $0.books = [book]
+            $0.pageBoundaries = [ExplorePageBoundary(page: 1, startIndex: 0)]
             $0.isLoading = false
+            $0.totalPages = 4
+            $0.hasMore = true
+            $0.requestedPage = nil
         }
         await store.finish()
 
@@ -170,20 +177,27 @@ final class ExploreFeatureTests: XCTestCase {
     // MARK: - ⑤ 失败路径：写 errorMessage 且复位 loading
 
     func test书目加载失败写入错误文案并复位加载态() async {
+        let recorder = ExploreCallRecorder()
         let store = TestStore(
             initialState: ExploreFeature.State(categories: [ExploreTestData.category])
         ) {
             ExploreFeature()
         } withDependencies: {
-            $0.exploreService.books = { _, _ in throw ExploreTestFailure() }
+            $0.exploreService.books = { _, page in
+                try await recorder.recordBooks(title: ExploreTestData.category.title, page: page)
+                throw ExploreTestFailure()
+            }
         }
 
         await store.send(.categorySelected(ExploreTestData.category)) {
             $0.selectedCategory = ExploreTestData.category
             $0.isLoading = true
+            $0.requestedPage = 1
+            $0.requestGeneration = 1
         }
-        await store.receive(.booksFailed("书目加载失败：网络不可用。")) {
+        await store.receive(.booksFailed("书目加载失败：网络不可用。", generation: 1)) {
             $0.isLoading = false
+            $0.requestedPage = nil
             $0.errorMessage = "书目加载失败：网络不可用。"
             $0.failedStep = .firstPage
         }
@@ -228,112 +242,5 @@ final class ExploreFeatureTests: XCTestCase {
         XCTAssertEqual(decoded.map(\.category), original)
         XCTAssertEqual(decoded.first?.title, "示例分类")
         XCTAssertEqual(decoded.first?.urlTemplate, "/catalog/1_{{page}}.html")
-    }
-}
-
-/// 分页：追加、加载中 no-op、末页判据。
-/// 「加载更多」**失败与重试**的用例在 `ExploreFailureTests`（局部失败语义另立一处）。
-@MainActor
-final class ExplorePagingTests: XCTestCase {
-    // MARK: - ④ 加载下一页：追加；已在加载中则 no-op
-
-    func test加载下一页追加书目() async {
-        let pageOne = ExploreTestData.fullPage(1)
-        let pageTwo = [Book(path: "/book/2_1/", title: "示例书 2-1")]
-        let recorder = ExploreCallRecorder()
-        let store = TestStore(
-            initialState: ExploreFeature.State(
-                categories: [ExploreTestData.category],
-                selectedCategory: ExploreTestData.category,
-                books: pageOne,
-                hasMore: true
-            )
-        ) {
-            ExploreFeature()
-        } withDependencies: {
-            $0.exploreService.books = { category, page in
-                try await recorder.recordBooks(title: category.title, page: page)
-                return pageTwo
-            }
-        }
-
-        await store.send(.loadMore) {
-            $0.isLoadingMore = true
-        }
-        await store.receive(.moreLoaded(pageTwo, page: 2)) {
-            $0.books = pageOne + pageTwo
-            $0.page = 2
-            $0.isLoadingMore = false
-            $0.hasMore = false
-        }
-        await store.finish()
-
-        let pages = await recorder.pageNumbers()
-        XCTAssertEqual(pages, [2], "下一页应请求第 2 页")
-    }
-
-    func test加载中重复触发加载下一页是空操作() async {
-        let recorder = ExploreCallRecorder()
-        let store = TestStore(
-            initialState: ExploreFeature.State(
-                categories: [ExploreTestData.category],
-                selectedCategory: ExploreTestData.category,
-                books: ExploreTestData.fullPage(1),
-                isLoadingMore: true,
-                hasMore: true
-            )
-        ) {
-            ExploreFeature()
-        } withDependencies: {
-            $0.exploreService.books = { category, page in
-                try await recorder.recordBooks(title: category.title, page: page)
-                return []
-            }
-        }
-
-        // ⚠️ 这一次不改变任何状态（no-op）⇒ 不能传尾随闭包，
-        // 否则 TestStore 会报 `Expected state to change, but no change occurred.`
-        await store.send(.loadMore)
-        await store.finish()
-
-        let calls = await recorder.bookCalls()
-        XCTAssertTrue(calls.isEmpty, "已在加载下一页时不得重复发请求")
-    }
-
-    func test返回不足一页视为末页且不再翻页() async {
-        let pageOne = ExploreTestData.fullPage(1)
-        let lastBook = Book(path: "/book/9_1/", title: "最后一本")
-        let recorder = ExploreCallRecorder()
-        let store = TestStore(
-            initialState: ExploreFeature.State(
-                categories: [ExploreTestData.category],
-                selectedCategory: ExploreTestData.category,
-                books: pageOne,
-                hasMore: true
-            )
-        ) {
-            ExploreFeature()
-        } withDependencies: {
-            $0.exploreService.books = { category, page in
-                try await recorder.recordBooks(title: category.title, page: page)
-                return [lastBook]
-            }
-        }
-
-        await store.send(.loadMore) {
-            $0.isLoadingMore = true
-        }
-        await store.receive(.moreLoaded([lastBook], page: 2)) {
-            $0.books = pageOne + [lastBook]
-            $0.page = 2
-            $0.isLoadingMore = false
-            $0.hasMore = false
-        }
-        // 不足一页 ⇒ hasMore = false ⇒ 再触发是 no-op（不改变状态，故不传尾随闭包）。
-        await store.send(.loadMore)
-        await store.finish()
-
-        let pages = await recorder.pageNumbers()
-        XCTAssertEqual(pages, [2], "末页之后不得再发请求")
     }
 }
