@@ -29,4 +29,5 @@
 #
 # Demo/ 是保留作参考的分页器实现（用户 2026-10-05 决定保留、不运行），
 # 同样不纳入格式管控；它要被搬进正式阅读页时再统一格式。
---exclude Packages/NovelEngine/Sources,Demo
+# 历史快照保持原样，当前工程与测试仍按本配置检查。
+--exclude Packages/NovelEngine/Sources,Demo,archive/历史全量备份-20261008

@@ -17,7 +17,7 @@ final class CatalogPagingTests: XCTestCase {
               <li><a href=\"/49/49034/2.html\">第二章（重复）</a></li>
               <li><a href=\"/49/49034/3.html\">第三章</a></li>
             </ul>
-            """
+            """,
         ]
         let transport = FakeTransport { url in
             guard let html = pages[url.path] else {

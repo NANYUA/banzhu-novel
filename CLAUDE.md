@@ -150,15 +150,18 @@ xcodebuild -project BanzhuNovel.xcodeproj -scheme BanzhuNovel \
 swift test --package-path Packages/NovelCore
 swift test --package-path Packages/NovelEngine
 
-# Windows 本地 SwiftLint（自动把 CRLF / CR 临时归一化为 LF）
+# Windows 本地 SwiftLint，包含 NovelEngine 包清单与测试，临时归一化为 LF
 powershell -ExecutionPolicy Bypass -File scripts/lint-swift.ps1 `
-  -SwiftLintPath "D:\codex work\SwiftTools\bin\swiftlint.exe" `
-  -DisableSourceKit
+  -SwiftLintPath "D:\codex work\SwiftTools\bin\swiftlint.exe"
 ```
 
-⚠️ 本机（Windows，无 Xcode/Swift）**跑不了编译与单测**，验证只能靠 CI；
-本地只能跑 `check-architecture.sh` 与 `swiftformat --lint`。CI 失败时会自动上传
-`build.log` / `test-core.log` / `test-engine.log` 为 artifact。
+Windows 可执行架构检查、SwiftFormat 和 SwiftLint strict。完整 Lint 需要 SourceKit
+和可用的系统缓存目录。`-DisableSourceKit` 仅供缺少该依赖时做部分检查。
+SwiftFormat 和 SwiftLint 跳过只读快照 `archive/历史全量备份-20261008`。
+
+App 编译和 XCTest 由 `ci.yml` 在 `macos-15-intel` 上执行。手动运行 CI 时勾选
+`run_package`，五项检查全部成功后才生成未签名 IPA 和 SHA-256 校验文件。
+编译或测试失败时会上传对应的 `build.log`、`test-core.log` 和 `test-engine.log`。
 
 ## 两条数据契约（破了就是用户可感知损失）
 

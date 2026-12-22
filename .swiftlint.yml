@@ -70,4 +70,5 @@ excluded:
   # ⚠️ 测试目录不排除 —— 测试代码是我们自己写的，应当受同样的规则约束
   - Packages/NovelEngine/Sources
   - Demo
+  - archive/历史全量备份-20261008
   - .build

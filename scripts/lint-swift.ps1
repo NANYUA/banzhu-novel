@@ -6,7 +6,13 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = (Get-Location).Path
 $mirror = Join-Path $env:TEMP "novel-reader-lint-$PID"
-$targets = @("App/Sources", "Packages/NovelCore", "Packages/NovelPagination")
+$targets = @(
+    "App/Sources",
+    "Packages/NovelCore",
+    "Packages/NovelEngine/Package.swift",
+    "Packages/NovelEngine/Tests",
+    "Packages/NovelPagination"
+)
 $cr = [string][char]13
 $lf = [string][char]10
 

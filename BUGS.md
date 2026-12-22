@@ -1,5 +1,13 @@
 # 问题登记
 
+## GitHub 测试打包
+
+| 编号 | 问题与复现步骤 | 原因 | 状态 |
+| --- | --- | --- | --- |
+| CI-001 | 推送后 CI #378 等待约 15 分钟，验证任务未执行任何步骤即取消。 | GitHub 注解显示托管运行器多次未接单，macOS ARM64 容量紧张。 | 完整 CI 改用 macos-15-intel，待远端验证 |
+| CI-002 | 在仓库根运行 SwiftFormat 和 SwiftLint strict，历史快照触发格式差异和 136 条 Lint 违规。 | 根配置未区分仅供追溯的归档与当前工程，检查还加载了归档内的旧配置。 | 已排除指定历史快照，本地复查归档命中数为零 |
+| CI-003 | 按 Git 中的 LF 内容检查，CatalogPagingTests.swift 的字典末项缺尾逗号。Windows 检查只覆盖 98 个文件。 | 测试格式未对齐，且本地 Lint 脚本未包含 NovelEngine 的包清单与测试。 | 已补齐，本地 LF 检查 110 个文件通过 SwiftFormat 和完整 SwiftLint strict |
+
 ## 书城分类分页
 
 | 编号 | 问题与复现步骤 | 原因 | 状态 |
@@ -28,7 +36,7 @@
 | READER-002 | 选择点击翻页和仿真，点击正文两侧。页面缩放淡出，没有纸张卷曲。 | `.curl` 使用 SwiftUI scale 与 opacity 转场。 | 已修改，待 iOS 运行验收 |
 | READER-003 | 拖动翻页后，在回位过程中换章、调整排版或改变阅读容器尺寸。旧的位移与呈现值仍可能作用于新页面。 | 跟手状态缺少内容及容器变化时的统一复位。 | 已修改，待 iOS 运行验收 |
 
-本轮先登记再批量修改。已通过本地架构检查、SwiftFormat 0.63.0 与 SwiftLint 0.65.1 不依赖 SourceKit 的 strict 规则。完整 SwiftLint 因缺少 sourcekitdInProc.dll 未运行成功，iOS 编译、XCTest 和交互验收未运行。
+已通过本地架构检查、SwiftFormat 0.63.0 与含 SourceKit 的 SwiftLint 0.65.1 strict 检查。iOS 编译和 XCTest 以对应提交的 CI 结果为准，交互验收待运行。
 
 ## iOS 验收步骤
 
